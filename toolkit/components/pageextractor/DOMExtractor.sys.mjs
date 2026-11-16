@@ -15,10 +15,8 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  SearchStaticData:
-    "moz-src:///toolkit/components/search/SearchStaticData.sys.mjs",
-  shouldExtractYouTube:
-    "moz-src:///toolkit/components/pageextractor/YouTubeExtraction.sys.mjs",
+  findSiteExtractor:
+    "moz-src:///toolkit/components/pageextractor/SiteExtractors.sys.mjs",
 });
 
 const WHITESPACE_REGEX = /\s+/g;
@@ -32,30 +30,6 @@ const DEFAULT_STRATEGY = {
   name: null,
   filterSelector: null,
   formatBlockAnchorsAsMarkdown: true,
-  formatBlockAnchorSelector: null,
-};
-
-const GOOGLE_SEARCH_STRATEGY = {
-  name: "google-search",
-  filterSelector: "cite",
-  formatBlockAnchorsAsMarkdown: true,
-  formatBlockAnchorSelector: "cite",
-};
-
-const YOUTUBE_STRATEGY = {
-  name: "youtube",
-  filterSelector: [
-    "transcript-segment-view-model",
-    "ytd-transcript-segment-renderer",
-    "ytd-video-description-transcript-section-renderer",
-    'button[aria-label="Show transcript"]',
-    'button[aria-label="Transcript"]',
-    "ytd-masthead",
-    "ytd-watch-next-secondary-results-renderer",
-    "ytd-comments",
-    "ytd-merch-shelf-renderer",
-  ].join(", "),
-  formatBlockAnchorsAsMarkdown: false,
   formatBlockAnchorSelector: null,
 };
 
@@ -157,8 +131,9 @@ class ExtractionContext {
       };
     }
 
-    if (options.sourceUrl) {
-      this.#strategy = getStrategyForUrl(URL.parse(options.sourceUrl));
+    const site = lazy.findSiteExtractor(URL.parse(options.sourceUrl), options);
+    if (site?.domStrategy) {
+      this.#strategy = site.domStrategy;
     }
   }
 
@@ -822,41 +797,6 @@ function escapeMarkdownLink(text, url) {
     .replace(OPEN_PAREN_REGEX, "%28")
     .replace(CLOSE_PAREN_REGEX, "%29");
   return `[${escapedText}](${escapedHref})`;
-}
-
-/**
- * Returns the extraction strategy for the given URL.
- *
- * @param {URL | null} url
- * @returns {ExtractionStrategy}
- */
-function getStrategyForUrl(url) {
-  if (!url) {
-    return DEFAULT_STRATEGY;
-  }
-
-  const { hostname, pathname, searchParams } = url;
-
-  // Google search result page strategy:
-  // Filter out <cite> elements which contain URL breadcrumbs like
-  // "https://www.example.com > path > to > page" that confuse LLMs.
-  // Only format block anchors as markdown if they contain a cite element.
-  const matchedGoogleDomains =
-    lazy.SearchStaticData.getAlternateDomains(hostname);
-  const isGoogleSearch =
-    matchedGoogleDomains.length &&
-    pathname === "/search" &&
-    searchParams.has("q");
-
-  if (isGoogleSearch) {
-    return GOOGLE_SEARCH_STRATEGY;
-  }
-
-  if (lazy.shouldExtractYouTube(url)) {
-    return YOUTUBE_STRATEGY;
-  }
-
-  return DEFAULT_STRATEGY;
 }
 
 /**
