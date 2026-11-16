@@ -114,8 +114,8 @@ export function isYouTubeWatchUrl(url) {
 }
 
 /**
- * The single guard for YouTube extraction. Both the structured extraction in
- * PageExtractorChild and the YouTube strategy in DOMExtractor must agree: if
+ * The single guard for YouTube extraction. The structured extraction and the
+ * YouTube DOM strategy, which share an entry in SiteExtractors, must agree: if
  * only the strategy applied, a transcript the user opened themselves would be
  * filtered out of the generic walk with nothing replacing it.
  *
