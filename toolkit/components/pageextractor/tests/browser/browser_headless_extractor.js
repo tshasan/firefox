@@ -351,6 +351,40 @@ add_task(async function test_headless_extraction_history_api() {
 });
 
 /**
+ * Rewriting the address within the page does not load a new one, so the read
+ * waits once for the page to get ready.
+ */
+add_task(async function test_headless_extraction_history_api_waits_once() {
+  const { PageExtractorParent } = ChromeUtils.importESModule(
+    "resource://gre/actors/PageExtractorParent.sys.mjs"
+  );
+
+  for (const [mode, mechanism] of [
+    ["pushstate", "history.pushState()"],
+    ["hash", "location.hash"],
+  ]) {
+    const flowId = await PageExtractorParent.getHeadlessExtractor({
+      urlString: `https://example.com${TEST_DIR}client_redirect.sjs?${mode}|`,
+      callback: async (pageExtractor, traceId) => {
+        // Settles after any wait already started on this page, so the count
+        // below is final.
+        await pageExtractor.waitForPageReady();
+        return traceId.flowId;
+      },
+    });
+    const waits = Glean.pageExtractor.phase
+      .testGetValue("page-extractor")
+      .filter(
+        e =>
+          e.extra.phase === "wait-for-ready" &&
+          e.extra.process === "parent" &&
+          e.extra.flow_id === flowId
+      );
+    is(waits.length, 1, `${mechanism}: the read waited for one page.`);
+  }
+});
+
+/**
  * A page that reloads itself every few minutes, the way news front pages do,
  * would not be replaced before the read gives up, so it is read as it is.
  */

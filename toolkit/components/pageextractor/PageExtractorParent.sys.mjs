@@ -477,16 +477,26 @@ export class PageExtractorParent extends JSWindowActorParent {
                 }
               },
               /**
+               * Starts the page-ready wait on each document that commits on the
+               * requested site. Same-document changes are skipped, since that
+               * document is already being waited on.
+               *
                * @param {nsIWebProgress} webProgress
                * @param {nsIRequest} _request
                * @param {nsIURI} location
-               * @param {number} _flags
+               * @param {number} flags - LOCATION_CHANGE_* flags.
                */
-              onLocationChange(webProgress, _request, location, _flags) {
+              onLocationChange(webProgress, _request, location, flags) {
                 if (!webProgress.isTopLevel) {
                   lazy.console.log(
                     "Headless browser had a non-top level location change."
                   );
+                  return;
+                }
+                if (
+                  flags &
+                  Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT
+                ) {
                   return;
                 }
                 if (!isRequestedSite(location)) {
