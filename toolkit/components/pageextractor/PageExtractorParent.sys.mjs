@@ -423,15 +423,17 @@ export class PageExtractorParent extends JSWindowActorParent {
 
             const progressFlags =
               Ci.nsIWebProgress.NOTIFY_LOCATION |
-              Ci.nsIWebProgress.NOTIFY_STATE_DOCUMENT;
+              Ci.nsIWebProgress.NOTIFY_STATE_DOCUMENT |
+              Ci.nsIWebProgress.NOTIFY_STATE_WINDOW;
             const progressListener = {
               QueryInterface: ChromeUtils.generateQI([
                 "nsIWebProgressListener",
                 "nsISupportsWeakReference",
               ]),
               /**
-               * Watched when the load starts, not when it commits: by commit the
-               * document is gone and its actor has already rejected the read.
+               * Records an off-site load when it starts, since by commit the
+               * actor has already rejected the read. A load that stops with
+               * the page still on the site, such as a 204, clears it.
                *
                * @param {nsIWebProgress} webProgress
                * @param {nsIRequest} request
@@ -439,10 +441,25 @@ export class PageExtractorParent extends JSWindowActorParent {
                * @param {nsresult} _status
                */
               onStateChange(webProgress, request, stateFlags, _status) {
-                const { STATE_START, STATE_IS_DOCUMENT } =
-                  Ci.nsIWebProgressListener;
+                const {
+                  STATE_START,
+                  STATE_STOP,
+                  STATE_IS_DOCUMENT,
+                  STATE_IS_WINDOW,
+                } = Ci.nsIWebProgressListener;
+                if (!webProgress.isTopLevel) {
+                  return;
+                }
+                if (stateFlags & STATE_STOP && stateFlags & STATE_IS_WINDOW) {
+                  if (
+                    offSiteLocation &&
+                    isRequestedSite(webProgress.browsingContext.currentURI)
+                  ) {
+                    offSiteLocation = null;
+                  }
+                  return;
+                }
                 if (
-                  !webProgress.isTopLevel ||
                   !(stateFlags & STATE_START) ||
                   !(stateFlags & STATE_IS_DOCUMENT) ||
                   !(request instanceof Ci.nsIChannel)

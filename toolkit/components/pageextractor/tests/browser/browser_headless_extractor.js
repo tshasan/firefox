@@ -217,6 +217,104 @@ add_task(async function test_headless_extraction_client_side_redirect() {
 });
 
 /**
+ * Serves a page that, once loaded, navigates to another site that answers 204
+ * No Content, so the navigation starts but the page stays where it is.
+ *
+ * @returns {{ url: string, offSiteLoadEnded: Promise<BrowsingContext>, cleanup: () => Promise<void> }}
+ */
+function serveAbandonedOffSiteNavigation() {
+  const offSite = `https://w3c-test.org${TEST_DIR}no_content.sjs`;
+  const offSiteLoadEnded = TestUtils.topicObserved(
+    "http-on-examine-response",
+    subject => subject.QueryInterface(Ci.nsIChannel).URI.spec === offSite
+  ).then(async ([channel]) => {
+    const { targetBrowsingContext } = channel.loadInfo;
+    await TestUtils.waitForCondition(
+      () => !targetBrowsingContext.webProgress.isLoadingDocument,
+      "The abandoned navigation should finish loading."
+    );
+    return targetBrowsingContext;
+  });
+  const { html } = MLTestUtils.serveHTML();
+  const { url, cleanup } = html`
+    <p>The page stays where it is.</p>
+    <script>
+      addEventListener("load", () =>
+        setTimeout(() => {
+          location.href = "${offSite}";
+        })
+      );
+    </script>
+  `;
+  return { url, offSiteLoadEnded, cleanup };
+}
+
+/**
+ * A navigation off the site that never commits leaves the page on the site, so
+ * a page that then fails to become ready is a timeout, not a block.
+ */
+add_task(async function test_headless_extraction_abandoned_offsite_timeout() {
+  const { PageExtractorParent } = ChromeUtils.importESModule(
+    "resource://gre/actors/PageExtractorParent.sys.mjs"
+  );
+  const { url, offSiteLoadEnded, cleanup } = serveAbandonedOffSiteNavigation();
+
+  const read = PageExtractorParent.getHeadlessExtractor({
+    urlString: url,
+    // Keeps the page from becoming ready before the deadline is expired.
+    settleDelayMs: 60 * 60 * 1000,
+    callback: () =>
+      ok(false, "The callback must not run for a page that never got ready."),
+  });
+  const browsingContext = await offSiteLoadEnded;
+  is(
+    browsingContext.currentURI.spec,
+    url,
+    "The navigation off the site was abandoned and the page stayed put."
+  );
+  PageExtractorParent.expireHeadlessLoadsForTesting();
+
+  await Assert.rejects(
+    read,
+    error => error.name === "TimeoutError",
+    "A page that stayed on the site and never got ready is a timeout."
+  );
+  await cleanup();
+});
+
+/**
+ * A navigation off the site that never commits does not turn the caller's own
+ * failure into a block.
+ */
+add_task(async function test_headless_extraction_abandoned_offsite_error() {
+  const { PageExtractorParent } = ChromeUtils.importESModule(
+    "resource://gre/actors/PageExtractorParent.sys.mjs"
+  );
+  const { url, offSiteLoadEnded, cleanup } = serveAbandonedOffSiteNavigation();
+
+  await Assert.rejects(
+    PageExtractorParent.getHeadlessExtractor({
+      urlString: url,
+      callback: async pageExtractor => {
+        await offSiteLoadEnded;
+        const { text } = await pageExtractor.getText();
+        is(
+          text,
+          "The page stays where it is.",
+          "The page is still readable after the abandoned navigation."
+        );
+        throw new Error("The caller could not use the page.");
+      },
+    }),
+    error =>
+      error.name === "Error" &&
+      error.message === "The caller could not use the page.",
+    "The caller's own error reaches it unchanged."
+  );
+  await cleanup();
+});
+
+/**
  * The History API and fragment navigation rewrite the address without loading
  * a page, and cannot leave the origin, which is how single-page apps move
  * between views. Such a page is read, not taken for a redirect off the site.
