@@ -138,7 +138,7 @@ class PagePortalPanelClass {
     if (target.closest(".pageportal-panel-session-close")) {
       this.#closeSession(session);
     } else if (target.closest(".pageportal-panel-session-select")) {
-      session.tab.ownerDocument.defaultView.gBrowser.selectedTab = session.tab;
+      session.tab.documentGlobal.gBrowser.selectedTab = session.tab;
     }
   }
 
@@ -152,12 +152,12 @@ class PagePortalPanelClass {
     }
     const { CustomizableUI } = lazy;
     if (
-      CustomizableUI.getWidget(WIDGET_ID).provider ==
+      CustomizableUI.getWidget(WIDGET_ID)?.provider ==
       CustomizableUI.PROVIDER_API
     ) {
       return;
     }
-    lazy.CustomizableUI.createWidget({
+    CustomizableUI.createWidget({
       id: WIDGET_ID,
       l10nId: "pageportal-toolbar-button",
       type: "view",
@@ -203,7 +203,7 @@ class PagePortalPanelClass {
     // Pageportal refuses every call while stopped, but the user can still
     // close the tabs it left open.
     if (lazy.PagePortalGate.stopped) {
-      tab.ownerDocument.defaultView.gBrowser.removeTab(tab);
+      tab.documentGlobal.gBrowser.removeTab(tab);
       return;
     }
     try {
@@ -309,8 +309,7 @@ class PagePortalPanelClass {
     const icon = doc.createElement("img");
     icon.className = "pageportal-panel-favicon";
     icon.alt = "";
-    icon.src =
-      tab.ownerDocument.defaultView.gBrowser.getIcon(tab) || DEFAULT_FAVICON;
+    icon.src = tab.documentGlobal.gBrowser.getIcon(tab) || DEFAULT_FAVICON;
     const text = doc.createElement("span");
     text.className = "pageportal-panel-session-text";
     const titleNode = doc.createElement("span");
