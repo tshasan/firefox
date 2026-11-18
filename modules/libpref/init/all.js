@@ -3900,7 +3900,7 @@ pref("services.common.log.logger.tokenserverclient", "Debug");
   // built for AI Assistant integrations (e.g. Claude cowork). On Nightly,
   // enabling this preference will enable the Remote Control panel. On other
   // channels, there is no user facing entry point for now.
-  pref("remote.experimental.dynamicstart.enabled", false);
+  pref("remote.experimental.dynamicstart.enabled", true);
 
   // Display a connection prompt when trying to create a session via dynamically
   // started Marionette / Remote Agent servers.

@@ -2536,7 +2536,7 @@ pref("browser.smartwindow.manageTabs.includeChatTab", false);
 
 // Lets the assistant open pages in isolated agent tabs and act on them through
 // Pageportal.
-pref("browser.smartwindow.pageportal.enabled", false);
+pref("browser.smartwindow.pageportal.enabled", true);
 
 // Smart Window Agent
 pref("browser.smartwindow.agent.enabled", true);
