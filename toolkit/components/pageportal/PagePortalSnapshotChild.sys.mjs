@@ -157,7 +157,9 @@ function truncate(text, maxLength) {
  */
 function renderedChildren(element) {
   const shadowRoot = element.openOrClosedShadowRoot;
-  if (shadowRoot) {
+  // UA widgets are Firefox's own internals of controls like <input>, and hold
+  // the control's raw value, so they must never be walked.
+  if (shadowRoot && !shadowRoot.isUAWidget()) {
     return shadowRoot.children;
   }
   if (element.localName === "slot") {
