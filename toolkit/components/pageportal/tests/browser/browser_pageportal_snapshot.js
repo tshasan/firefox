@@ -53,8 +53,13 @@ add_task(async function test_snapshot_elements_and_markdown() {
     [
       { role: "link", name: "Next page", href: nextHref },
       { role: "button", name: "Sign in" },
-      { role: "textbox", name: "Email address", value: "me@example.com" },
-      { role: "textbox", name: "Password" },
+      {
+        role: "textbox",
+        inputType: "email",
+        name: "Email address",
+        value: "me@example.com",
+      },
+      { role: "textbox", inputType: "password", name: "Password" },
       { role: "checkbox", name: "Remember me", checked: true },
       { role: "radio", name: "Plan B", checked: false },
       { role: "button", name: "Disabled action", disabled: true },
@@ -92,10 +97,10 @@ add_task(async function test_snapshot_elements_and_markdown() {
 
   const refs = snapshot.elements.map(({ ref }) => ref);
   const expectedLines = [
-    `[${refs[0]}] link "Next page" -> ${nextHref}`,
+    `[${refs[0]}] link "Next page"`,
     `[${refs[1]}] button "Sign in"`,
-    `[${refs[2]}] textbox "Email address" = "me@example.com"`,
-    `[${refs[3]}] textbox "Password"`,
+    `[${refs[2]}] textbox (email) "Email address" = "me@example.com"`,
+    `[${refs[3]}] textbox (password) "Password"`,
     `[${refs[4]}] checkbox "Remember me" (checked)`,
     `[${refs[5]}] radio "Plan B"`,
     `[${refs[6]}] button "Disabled action" (disabled)`,
@@ -110,7 +115,97 @@ add_task(async function test_snapshot_elements_and_markdown() {
   is(
     snapshot.markdown,
     `${snapshot.text}\n\n${expectedLines.join("\n")}`,
-    "The markdown is the text followed by one line per element."
+    "The markdown is the text followed by one line per element, without hrefs."
+  );
+
+  await cleanup();
+});
+
+add_task(async function test_snapshot_names_types_and_secrets() {
+  const { html } = MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { tab, cleanup } = await html`
+    <a href="/vote"
+      ><div title="upvote" style="width: 10px; height: 10px"></div
+    ></a>
+    <button><span aria-label="Close"></span></button>
+    <label
+      ><input type="radio" name="variant" /><img alt="Blue variant"
+    /></label>
+    <input type="date" aria-label="Start date" value="2026-01-02" />
+    <input type="file" aria-label="Upload" />
+    <input
+      autocomplete="cc-number"
+      aria-label="Card number"
+      value="4111111111111111"
+    />
+    <input autocomplete="one-time-code" aria-label="Code" value="908172" />
+    <input
+      autocomplete="new-password"
+      aria-label="Pick a password"
+      value="typed-secret"
+    />
+    <label>
+      Size
+      <select>
+        <option>Small</option>
+        <option selected>Large</option>
+      </select>
+    </label>
+    <input aria-label="Nickname" value="ziggy" />
+  `;
+
+  const snapshot = await getSnapshotActor(tab).snapshot();
+  const json = JSON.stringify(snapshot);
+  for (const secret of ["4111111111111111", "908172", "typed-secret"]) {
+    ok(!json.includes(secret), `The secret ${secret} is not in the snapshot.`);
+  }
+
+  const refs = snapshot.elements.map(({ ref }) => ref);
+  const expectedLines = [
+    `[${refs[0]}] link "upvote"`,
+    `[${refs[1]}] button "Close"`,
+    `[${refs[2]}] radio "Blue variant"`,
+    `[${refs[3]}] textbox (date) "Start date" = "2026-01-02"`,
+    `[${refs[4]}] button (file) "Upload"`,
+    `[${refs[5]}] textbox "Card number"`,
+    `[${refs[6]}] textbox "Code"`,
+    `[${refs[7]}] textbox "Pick a password"`,
+    `[${refs[8]}] combobox "Size" = "Large"`,
+    `[${refs[9]}] textbox "Nickname" = "ziggy"`,
+  ];
+  is(
+    snapshot.markdown,
+    [snapshot.text, expectedLines.join("\n")].filter(Boolean).join("\n\n"),
+    "Descendant names, input types, withheld secrets and label names are reported."
+  );
+
+  await cleanup();
+});
+
+add_task(async function test_snapshot_caps_elements() {
+  const { html } = MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { tab, cleanup } = await html`
+    <div id="buttons"></div>
+    <script>
+      for (let i = 0; i < 160; i++) {
+        const button = document.createElement("button");
+        button.textContent = "B" + i;
+        document.getElementById("buttons").append(button);
+      }
+    </script>
+  `;
+
+  const snapshot = await getSnapshotActor(tab).snapshot();
+  Assert.deepEqual(
+    snapshot.elements.map(({ name }) => name),
+    Array.from({ length: 150 }, (_, i) => `B${i}`),
+    "By default the first 150 elements are reported."
+  );
+  ok(
+    snapshot.markdown.endsWith(
+      `[${snapshot.elements[149].ref}] button "B149"\n… 10 more elements not shown; use find`
+    ),
+    "The element list ends with the number of elements left out."
   );
 
   await cleanup();
