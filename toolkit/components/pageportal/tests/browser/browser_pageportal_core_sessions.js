@@ -3,9 +3,16 @@
 
 "use strict";
 
+// Gate grants for the user identity last as long as the browser, so this uses
+// an origin no other test in this directory grants or expects a prompt for.
+const USER_COOKIE_URL = COOKIE_URL.replace(
+  "https://example.com",
+  "https://sub2.test2.example.com"
+);
+
 add_task(async function test_isolated_identity_does_not_send_user_cookies() {
   const [user] = await Promise.all([
-    PagePortal.open({ url: COOKIE_URL + "?set", identity: "user" }),
+    PagePortal.open({ url: USER_COOKIE_URL + "?set", identity: "user" }),
     answerWindowPrompt(window, true),
   ]);
   const userRead = await PagePortal.read({ sessionId: user.sessionId });
@@ -13,7 +20,7 @@ add_task(async function test_isolated_identity_does_not_send_user_cookies() {
     !userRead.text.includes("pageportal=from-user"),
     "The request that sets the cookie did not carry it yet"
   );
-  await PagePortal.navigate(user.sessionId, COOKIE_URL);
+  await PagePortal.navigate(user.sessionId, USER_COOKIE_URL);
   ok(
     (await PagePortal.read({ sessionId: user.sessionId })).text.includes(
       "pageportal=from-user"
@@ -21,7 +28,7 @@ add_task(async function test_isolated_identity_does_not_send_user_cookies() {
     "The user identity sends the cookie set in the default container"
   );
 
-  const isolated = await PagePortal.open({ url: COOKIE_URL });
+  const isolated = await PagePortal.open({ url: USER_COOKIE_URL });
   is(isolated.identity, "isolated", "Sessions are isolated by default");
   const isolatedRead = await PagePortal.read({ sessionId: isolated.sessionId });
   ok(
@@ -33,7 +40,7 @@ add_task(async function test_isolated_identity_does_not_send_user_cookies() {
     "The isolated identity does not send the user's cookie"
   );
 
-  const headless = await PagePortal.read({ url: COOKIE_URL });
+  const headless = await PagePortal.read({ url: USER_COOKIE_URL });
   ok(
     !headless.text.includes("pageportal=from-user"),
     "A headless isolated read does not send the user's cookie"
