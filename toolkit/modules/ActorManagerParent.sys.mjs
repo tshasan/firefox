@@ -517,6 +517,26 @@ let JSWINDOWACTORS = {
     safeForUntrustedWebProcess: true,
   },
 
+  PagePortalAct: {
+    parent: {
+      esModuleURI: "resource://gre/actors/PagePortalActParent.sys.mjs",
+    },
+    child: {
+      esModuleURI: "resource://gre/actors/PagePortalActChild.sys.mjs",
+    },
+    matches: [
+      "http://*/*",
+      "https://*/*",
+      "file:///*",
+      "moz-extension://*",
+      "data:text/html,*",
+      "about:reader?*",
+      "about:smartpage?*",
+    ],
+    messageManagerGroups: ["browsers"],
+    safeForUntrustedWebProcess: true,
+  },
+
   PagePortalSnapshot: {
     parent: {
       esModuleURI: "resource://gre/actors/PagePortalSnapshotParent.sys.mjs",
@@ -864,23 +884,6 @@ if (AppConstants.platform != "android") {
       events: {
         MozOpenColorPicker: {},
         MozCloseColorPicker: {},
-      },
-    },
-
-    includeChrome: true,
-    allFrames: true,
-    safeForUntrustedWebProcess: true,
-  };
-
-  JSWINDOWACTORS.EyeDropper = {
-    parent: {
-      esModuleURI: "moz-src:///toolkit/actors/EyeDropperParent.sys.mjs",
-    },
-
-    child: {
-      esModuleURI: "moz-src:///toolkit/actors/EyeDropperChild.sys.mjs",
-      events: {
-        MozOpenEyeDropper: {},
       },
     },
 

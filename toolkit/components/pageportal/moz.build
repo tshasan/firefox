@@ -5,6 +5,8 @@
 BROWSER_CHROME_MANIFESTS += ["tests/browser/browser.toml"]
 
 FINAL_TARGET_FILES.actors += [
+    "PagePortalActChild.sys.mjs",
+    "PagePortalActParent.sys.mjs",
     "PagePortalSnapshotChild.sys.mjs",
     "PagePortalSnapshotParent.sys.mjs",
 ]
