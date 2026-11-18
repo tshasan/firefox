@@ -6,3 +6,7 @@ support-files = ["head.js"]
 ["browser_pageportal_gate_policy.js"]
 
 ["browser_pageportal_gate_stop.js"]
+
+["browser_pageportal_snapshot.js"]
+
+["browser_pageportal_snapshot_viewport.js"]
