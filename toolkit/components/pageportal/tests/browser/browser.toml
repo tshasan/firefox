@@ -18,6 +18,8 @@ support-files = [
 
 ["browser_pageportal_act_keys.js"]
 
+["browser_pageportal_activity.js"]
+
 ["browser_pageportal_core.js"]
 
 ["browser_pageportal_core_sessions.js"]

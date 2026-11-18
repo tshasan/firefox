@@ -39,6 +39,23 @@ const TIMED_OUT = Symbol("timed-out");
  * @property {Identity} identity - Which cookie jar the tab loads with.
  * @property {number} loadId - Bumped by each load Pageportal starts, so an
  *   older wait can tell it was superseded.
+ * @property {Map<string, { role: string, name: string }>} elements - What the
+ *   current document's snapshots reported per ref, to name an act's target.
+ */
+
+/**
+ * The payload of the "pageportal-activity" topic, for the browser's own UI. It
+ * never carries typed values, since a fill can hold a password.
+ *
+ * @typedef {object} ActivityEvent
+ * @property {SessionId} sessionId - The session it happened in.
+ * @property {"open" | "navigate" | "close" | "act"} verb - What happened.
+ * @property {ActAction["action"]} [action] - Set when verb is "act".
+ * @property {string} host - The session's site when it happened.
+ * @property {string} [role] - The act's target, when a snapshot named it.
+ * @property {string} [name] - The target's accessible name, likewise.
+ * @property {"ok" | "denied" | "stopped" | "error"} outcome - How it ended.
+ * @property {number} time - Milliseconds since the epoch.
  */
 
 /** @type {Map<SessionId, Session>} */
@@ -154,6 +171,40 @@ function infoFor(sessionId, { browser, surface, identity }) {
  */
 function currentURL(session) {
   return session.browser.currentURI?.spec ?? "";
+}
+
+/**
+ * @param {SessionId} sessionId
+ * @param {Session} session
+ * @param {Partial<ActivityEvent>} details
+ */
+function notifyActivity(sessionId, session, details) {
+  /** @type {ActivityEvent} */
+  const event = {
+    sessionId,
+    verb: "act",
+    host: URL.parse(currentURL(session))?.host ?? "",
+    outcome: "ok",
+    time: Date.now(),
+    ...details,
+  };
+  Services.obs.notifyObservers(
+    null,
+    "pageportal-activity",
+    JSON.stringify(event)
+  );
+}
+
+/**
+ * @param {Session} session
+ * @param {Snapshot} snapshot
+ * @returns {Snapshot}
+ */
+function rememberElements(session, snapshot) {
+  for (const { ref, role, name } of snapshot.elements) {
+    session.elements.set(ref, { role, name });
+  }
+  return snapshot;
 }
 
 /**
@@ -365,6 +416,7 @@ async function waitForReady(session, deadline) {
  */
 async function load(session, url, deadline) {
   session.loadId++;
+  session.elements.clear();
   const commit = listenForCommit(session.browser, deadline, url.URI);
   try {
     session.browser.loadURI(url.URI, {
@@ -386,6 +438,104 @@ function actorFor(session, actorName) {
   return session.browser.browsingContext.currentWindowGlobal.getActor(
     actorName
   );
+}
+
+/**
+ * PagePortal.act without the activity report around it.
+ *
+ * @param {SessionId} sessionId
+ * @param {ActAction} action
+ * @returns {Promise<ActResult & { snapshot?: Snapshot }>}
+ */
+async function act(sessionId, action) {
+  if (!lazy.PagePortalGate.enabled) {
+    throw new PagePortalError("disabled", "Pageportal is disabled.");
+  }
+  const stopped = {
+    ok: false,
+    error: "stopped",
+    message: "Pageportal was stopped by the user.",
+  };
+  if (lazy.PagePortalGate.stopped) {
+    return stopped;
+  }
+  const session = getSession(sessionId);
+  const { browser } = session;
+  const windowGlobal = browser.browsingContext.currentWindowGlobal;
+  const actActor = windowGlobal.getActor("PagePortalAct");
+
+  let target;
+  if ("ref" in action && action.ref) {
+    target = await actActor.describe(action.ref);
+    if (!target) {
+      return {
+        ok: false,
+        error: "stale-ref",
+        message: `No element ${action.ref} in the current document.`,
+      };
+    }
+  }
+  const verdict = await lazy.PagePortalGate.check({
+    ...sessionRequest("act", sessionId, session),
+    action,
+    target,
+  });
+  if (lazy.PagePortalGate.stopped) {
+    return stopped;
+  }
+  if (verdict !== "allow") {
+    return {
+      ok: false,
+      error: "denied",
+      message: `The user denied ${action.action}.`,
+    };
+  }
+
+  if (lazy.watchDelayMs > 0) {
+    await new Promise(resolve => lazy.setTimeout(resolve, lazy.watchDelayMs));
+  }
+  session.loadId++;
+  const deadline = ChromeUtils.now() + DEFAULT_TIMEOUT_MS;
+  const replaced = () =>
+    windowGlobal !== browser.browsingContext.currentWindowGlobal;
+  /** @type {ActResult} */
+  let result;
+  try {
+    result = await actActor.perform(action);
+  } catch (error) {
+    // A navigation the action started can replace the document before
+    // the act actor answers.
+    if (!replaced()) {
+      throw error;
+    }
+    result = { ok: true, navigated: true };
+  }
+  if (!result.ok) {
+    return result;
+  }
+
+  // The act actor already let a non-navigating action's effects settle.
+  if (result.navigated) {
+    session.elements.clear();
+    if (!replaced()) {
+      await listenForCommit(browser, deadline).promise;
+    }
+    await waitForReady(session, deadline);
+  }
+
+  const verdictForSnapshot = await lazy.PagePortalGate.check(
+    sessionRequest("snapshot", sessionId, session)
+  );
+  if (verdictForSnapshot !== "allow") {
+    return result;
+  }
+  return {
+    ...result,
+    snapshot: rememberElements(
+      session,
+      await actorFor(session, "PagePortalSnapshot").snapshot({})
+    ),
+  };
 }
 
 export const PagePortal = {
@@ -453,9 +603,21 @@ export const PagePortal = {
       surface,
       identity,
       loadId: 0,
+      elements: new Map(),
     };
     sessions.set(sessionId, session);
+    tab.addEventListener(
+      "TabClose",
+      () => {
+        if (sessions.get(sessionId) === session) {
+          sessions.delete(sessionId);
+          notifyActivity(sessionId, session, { verb: "close" });
+        }
+      },
+      { once: true }
+    );
     await load(session, parsed, deadline);
+    notifyActivity(sessionId, session, { verb: "open" });
     return infoFor(sessionId, session);
   },
 
@@ -489,6 +651,7 @@ export const PagePortal = {
       url: parsed.href,
     });
     await load(session, parsed, ChromeUtils.now() + DEFAULT_TIMEOUT_MS);
+    notifyActivity(sessionId, session, { verb: "navigate" });
     return infoFor(sessionId, session);
   },
 
@@ -549,7 +712,10 @@ export const PagePortal = {
     ensureAllowed();
     const session = getSession(sessionId);
     await checkGate(sessionRequest("snapshot", sessionId, session));
-    return actorFor(session, "PagePortalSnapshot").snapshot(options);
+    return rememberElements(
+      session,
+      await actorFor(session, "PagePortalSnapshot").snapshot(options)
+    );
   },
 
   /**
@@ -581,90 +747,31 @@ export const PagePortal = {
    * @returns {Promise<ActResult & { snapshot?: Snapshot }>}
    */
   async act(sessionId, action) {
-    if (!lazy.PagePortalGate.enabled) {
-      throw new PagePortalError("disabled", "Pageportal is disabled.");
-    }
-    const stopped = {
-      ok: false,
-      error: "stopped",
-      message: "Pageportal was stopped by the user.",
-    };
-    if (lazy.PagePortalGate.stopped) {
-      return stopped;
-    }
-    const session = getSession(sessionId);
-    const { browser } = session;
-    const windowGlobal = browser.browsingContext.currentWindowGlobal;
-    const actActor = windowGlobal.getActor("PagePortalAct");
-
-    let target;
-    if ("ref" in action && action.ref) {
-      target = await actActor.describe(action.ref);
-      if (!target) {
-        return {
-          ok: false,
-          error: "stale-ref",
-          message: `No element ${action.ref} in the current document.`,
-        };
-      }
-    }
-    const verdict = await lazy.PagePortalGate.check({
-      ...sessionRequest("act", sessionId, session),
-      action,
-      target,
-    });
-    if (lazy.PagePortalGate.stopped) {
-      return stopped;
-    }
-    if (verdict !== "allow") {
-      return {
-        ok: false,
-        error: "denied",
-        message: `The user denied ${action.action}.`,
-      };
-    }
-
-    if (lazy.watchDelayMs > 0) {
-      await new Promise(resolve => lazy.setTimeout(resolve, lazy.watchDelayMs));
-    }
-    session.loadId++;
-    const deadline = ChromeUtils.now() + DEFAULT_TIMEOUT_MS;
-    const replaced = () =>
-      windowGlobal !== browser.browsingContext.currentWindowGlobal;
-    /** @type {ActResult} */
-    let result;
+    const session = sessions.get(sessionId);
+    const target =
+      "ref" in action && action.ref
+        ? session?.elements.get(action.ref)
+        : undefined;
+    /** @type {ActivityEvent["outcome"]} */
+    let outcome = "error";
     try {
-      result = await actActor.perform(action);
-    } catch (error) {
-      // A navigation the action started can replace the document before
-      // the act actor answers.
-      if (!replaced()) {
-        throw error;
+      const result = await act(sessionId, action);
+      if (result.ok) {
+        outcome = "ok";
+      } else if (result.error === "denied" || result.error === "stopped") {
+        outcome = result.error;
       }
-      result = { ok: true, navigated: true };
-    }
-    if (!result.ok) {
       return result;
-    }
-
-    // The act actor already let a non-navigating action's effects settle.
-    if (result.navigated) {
-      if (!replaced()) {
-        await listenForCommit(browser, deadline).promise;
+    } finally {
+      if (session && lazy.PagePortalGate.enabled) {
+        notifyActivity(sessionId, session, {
+          action: action.action,
+          role: target?.role,
+          name: target?.name,
+          outcome,
+        });
       }
-      await waitForReady(session, deadline);
     }
-
-    const verdictForSnapshot = await lazy.PagePortalGate.check(
-      sessionRequest("snapshot", sessionId, session)
-    );
-    if (verdictForSnapshot !== "allow") {
-      return result;
-    }
-    return {
-      ...result,
-      snapshot: await actorFor(session, "PagePortalSnapshot").snapshot({}),
-    };
   },
 
   /**
@@ -721,8 +828,25 @@ export const PagePortal = {
    */
   async close(sessionId) {
     ensureAllowed();
-    const { tab, browser } = getSession(sessionId);
+    const session = getSession(sessionId);
     sessions.delete(sessionId);
-    browser.getTabBrowser().removeTab(tab);
+    notifyActivity(sessionId, session, { verb: "close" });
+    session.browser.getTabBrowser().removeTab(session.tab);
   },
 };
+
+/**
+ * The live sessions with their tabs, for the browser's own UI. Unlike list(),
+ * it skips the Gate so a stopped Pageportal still shows what it left open.
+ *
+ * @returns {Array<SessionInfo & { tab: any }>}
+ */
+export function agentSessions() {
+  const infos = [];
+  for (const [sessionId, session] of sessions) {
+    if (isAlive(session)) {
+      infos.push({ ...infoFor(sessionId, session), tab: session.tab });
+    }
+  }
+  return infos;
+}
