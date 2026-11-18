@@ -1529,3 +1529,36 @@ add_task(async function test_dom_extractor_block_anchor_without_text() {
 
   return cleanup();
 });
+
+/**
+ * The first read of a tab waits for a load the page started, so a page that
+ * stays put once it ends, such as after a 204 No Content, is read as it is.
+ */
+add_task(async function test_dom_extractor_waits_for_page_started_load() {
+  const held = serveHeldLoad("no-content");
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, BLANK_PAGE);
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, held.url);
+  const browsingContext = await held.requested;
+
+  const read = browsingContext.currentWindowGlobal
+    .getActor("PageExtractor")
+    .getText()
+    .then(async result => ({
+      text: result?.text,
+      loading: await isLoading(browsingContext),
+    }));
+  ok(
+    await held.pageReadyDuringLoad(),
+    "The page got ready while its load was held."
+  );
+  await held.release();
+
+  const { text, loading } = await read;
+  ok(!loading, "The tab is read only once its load has ended.");
+  is(
+    text,
+    "This page redirects itself.",
+    "The tab is read after the load it started ends without replacing it."
+  );
+  BrowserTestUtils.removeTab(tab);
+});

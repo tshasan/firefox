@@ -315,6 +315,66 @@ add_task(async function test_headless_extraction_abandoned_offsite_error() {
 });
 
 /**
+ * A page can start a load that never replaces it, the way a download page
+ * starts its download. The page is read once that load ends, even when it got
+ * ready while the load was still going.
+ */
+add_task(async function test_headless_extraction_abandoned_same_site_load() {
+  const { PageExtractorParent } = ChromeUtils.importESModule(
+    "resource://gre/actors/PageExtractorParent.sys.mjs"
+  );
+  const held = serveHeldLoad("no-content");
+
+  const read = PageExtractorParent.getHeadlessExtractor({
+    urlString: held.url,
+    callback: async pageExtractor => ({
+      text: (await pageExtractor.getText())?.text,
+      loading: await isLoading(pageExtractor.browsingContext),
+    }),
+  });
+  ok(
+    await held.pageReadyDuringLoad(),
+    "The page got ready while its load was held."
+  );
+  await held.release();
+
+  const { text, loading } = await read;
+  ok(!loading, "The page is read only once its load has ended.");
+  is(
+    text,
+    "This page redirects itself.",
+    "The page is read after the load it started ends without replacing it."
+  );
+});
+
+/**
+ * A load the page started that commits replaces the page being waited on, so
+ * the page it loads is read instead.
+ */
+add_task(async function test_headless_extraction_held_replacement_load() {
+  const { PageExtractorParent } = ChromeUtils.importESModule(
+    "resource://gre/actors/PageExtractorParent.sys.mjs"
+  );
+  const held = serveHeldLoad("page");
+
+  const read = PageExtractorParent.getHeadlessExtractor({
+    urlString: held.url,
+    callback: pageExtractor => pageExtractor.getText(),
+  });
+  ok(
+    await held.pageReadyDuringLoad(),
+    "The page got ready while its load was held."
+  );
+  await held.release();
+
+  is(
+    (await read).text,
+    "The held page replaced the one that started it.",
+    "The page that replaced the one being waited on is read."
+  );
+});
+
+/**
  * The History API and fragment navigation rewrite the address without loading
  * a page, and cannot leave the origin, which is how single-page apps move
  * between views. Such a page is read, not taken for a redirect off the site.

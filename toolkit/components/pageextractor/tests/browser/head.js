@@ -97,6 +97,63 @@ async function openSupportFile(file) {
 }
 
 /**
+ * Serves a page that starts a load on DOMContentLoaded, which the server holds
+ * until `release()` and then answers as `answer`.
+ *
+ * @param {"no-content" | "page" | "download"} answer
+ */
+function serveHeldLoad(answer) {
+  const dir = `https://example.com${getRootDirectory(gTestPath).replace(
+    "chrome://mochitests/content",
+    ""
+  )}`;
+  const heldUrl = `${dir}held_load.sjs?${answer}`;
+  const requested = TestUtils.topicObserved(
+    "http-on-modify-request",
+    subject => subject.QueryInterface(Ci.nsIChannel).URI.spec === heldUrl
+  ).then(([channel]) => channel.loadInfo.targetBrowsingContext);
+  return {
+    url: `${dir}client_redirect.sjs?domcontentloaded|${encodeURIComponent(heldUrl)}`,
+    /** @type {Promise<BrowsingContext>} */
+    requested,
+    /**
+     * Queued behind a read's own idle callback and frames, so it resolves to
+     * whether the load is still held once the page is ready. False too when a
+     * read that did not wait already closed the page.
+     */
+    async pageReadyDuringLoad() {
+      return SpecialPowers.spawn(await requested, [], async () => {
+        await new Promise(resolve => content.requestIdleCallback(resolve));
+        await new Promise(resolve =>
+          content.requestAnimationFrame(() =>
+            content.requestAnimationFrame(resolve)
+          )
+        );
+        return docShell.QueryInterface(Ci.nsIWebProgress).isLoadingDocument;
+      }).catch(error => {
+        if (error.name !== "AbortError") {
+          throw error;
+        }
+        return false;
+      });
+    },
+    release: () => fetch(`${dir}held_load.sjs?release`),
+  };
+}
+
+/**
+ * @param {BrowsingContext} browsingContext
+ * @returns {Promise<boolean>} Whether a load is still going in the page.
+ */
+function isLoading(browsingContext) {
+  return SpecialPowers.spawn(
+    browsingContext,
+    [],
+    () => docShell.QueryInterface(Ci.nsIWebProgress).isLoadingDocument
+  );
+}
+
+/**
  * @param {string} location - The location the load must reach first.
  * @param {object} options - Passed to `getHeadlessExtractor`.
  * @returns {Promise<any>}

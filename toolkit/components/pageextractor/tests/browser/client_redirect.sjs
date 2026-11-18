@@ -16,6 +16,7 @@ function handleRequest(request, response) {
     replace: `<script>location.replace(${quoted});</script>`,
     assign: `<script>location.assign(${quoted});</script>`,
     href: `<script>location.href = ${quoted};</script>`,
+    domcontentloaded: `<script>addEventListener("DOMContentLoaded", () => location.assign(${quoted}));</script>`,
     // The History API cannot leave the document's own origin, so these only
     // rewrite the address of the page being read.
     pushstate: `<script>history.pushState({}, "", "/pushed-by-the-page");</script>`,

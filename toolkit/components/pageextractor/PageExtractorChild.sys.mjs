@@ -64,6 +64,13 @@ export class PageExtractorChild extends JSWindowActorChild {
   #isPageReady = false;
 
   /**
+   * Held here because the docshell only keeps a weak reference to them.
+   *
+   * @type {Set<nsIWebProgressListener>}
+   */
+  #loadListeners = new Set();
+
+  /**
    * Route the messages coming from the parent process.
    *
    * @param {object} message
@@ -103,8 +110,7 @@ export class PageExtractorChild extends JSWindowActorChild {
    *   navigation when it fires within this many milliseconds.
    * @param {number} [settleDelayMs] - Extra wait after the page is ready.
    * @returns {Promise<{hasPendingNavigation: boolean}>} hasPendingNavigation
-   *   is true when the document is about to be replaced by a refresh or a
-   *   load that has started but not yet committed.
+   *   is true when the document is about to be replaced by a refresh.
    */
   async waitForPageReady(traceId, refreshWithinMs = Infinity, settleDelayMs) {
     const doc = this.document;
@@ -137,6 +143,8 @@ export class PageExtractorChild extends JSWindowActorChild {
         this.#isPageReady = true;
       }
 
+      await this.#replacementLoadStopped();
+
       event.finish({ status: wasHidden ? "document-hidden" : "success" });
       return {
         hasPendingNavigation: this.#hasPendingNavigation(refreshWithinMs),
@@ -145,7 +153,10 @@ export class PageExtractorChild extends JSWindowActorChild {
   }
 
   /**
-   * @param {number} refreshWithinMs
+   * Whether a declared refresh will replace the document before the read gives
+   * up. One with an unparsable delay counts, since it is still scheduled.
+   *
+   * @param {number} refreshWithinMs - The time the read has left.
    * @returns {boolean}
    */
   #hasPendingNavigation(refreshWithinMs) {
@@ -158,13 +169,53 @@ export class PageExtractorChild extends JSWindowActorChild {
         return true;
       }
     }
+    return false;
+  }
+
+  /**
+   * Resolves once a load the page started ends without replacing the
+   * document, such as a 204 or a download. A load that commits never resolves
+   * it: the actor is destroyed and the replacement's own stop is ignored.
+   *
+   * @returns {Promise<void>}
+   */
+  async #replacementLoadStopped() {
+    const { docShell } = this;
+    const webProgress = docShell.QueryInterface(Ci.nsIWebProgress);
+    const channel = docShell.currentDocumentChannel;
     // During a replacement load, documentRequest is the incoming document,
     // while currentDocumentChannel remains the current one until it commits.
-    const webProgress = docShell.QueryInterface(Ci.nsIWebProgress);
-    return (
-      webProgress.isLoadingDocument &&
-      webProgress.documentRequest !== docShell.currentDocumentChannel
+    const isLoadingReplacement = () =>
+      webProgress.isLoadingDocument && webProgress.documentRequest !== channel;
+    if (!isLoadingReplacement()) {
+      return;
+    }
+    const { promise, resolve } = Promise.withResolvers();
+    const listener = {
+      QueryInterface: ChromeUtils.generateQI([
+        "nsIWebProgressListener",
+        "nsISupportsWeakReference",
+      ]),
+      onStateChange: (_webProgress, _request, stateFlags) => {
+        if (
+          !(stateFlags & Ci.nsIWebProgressListener.STATE_STOP) ||
+          isLoadingReplacement()
+        ) {
+          return;
+        }
+        webProgress.removeProgressListener(listener);
+        this.#loadListeners.delete(listener);
+        if (docShell.currentDocumentChannel === channel) {
+          resolve();
+        }
+      },
+    };
+    this.#loadListeners.add(listener);
+    webProgress.addProgressListener(
+      listener,
+      Ci.nsIWebProgress.NOTIFY_STATE_WINDOW
     );
+    await promise;
   }
 
   /**
