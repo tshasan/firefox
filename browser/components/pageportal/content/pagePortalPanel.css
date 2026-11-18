@@ -1,0 +1,209 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#pageportal-toolbar-button {
+  list-style-image: url("resource://usercontext-content/robot.svg");
+
+  &[pageportal-active] {
+    --toolbarbutton-icon-fill: var(--color-accent-primary);
+  }
+
+  &[pageportal-stopped] {
+    --toolbarbutton-icon-fill: var(--icon-color-critical);
+  }
+}
+
+#pageportal-panel {
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
+  width: var(--menu-panel-width);
+}
+
+#pageportal-panel-container {
+  padding: var(--space-large);
+  gap: var(--space-small);
+}
+
+#pageportal-panel-header {
+  align-items: center;
+  gap: var(--space-medium);
+  margin-block-end: var(--space-small);
+}
+
+#pageportal-panel-icon {
+  flex: none;
+  width: var(--icon-size-xlarge);
+  height: var(--icon-size-xlarge);
+  -moz-context-properties: fill, fill-opacity;
+  fill: var(--color-accent-primary);
+
+  #pageportal-panel[pageportal-stopped] & {
+    fill: var(--icon-color-critical);
+  }
+}
+
+#pageportal-panel-title {
+  margin: 0;
+  font-size: var(--font-size-large);
+  font-weight: var(--font-weight-heading);
+}
+
+#pageportal-panel-status {
+  margin: 0;
+  color: var(--text-color-deemphasized);
+
+  #pageportal-panel[pageportal-stopped] & {
+    color: var(--text-color-error);
+  }
+}
+
+#pageportal-panel-stop-button {
+  margin: 0;
+  width: 100%;
+}
+
+.pageportal-panel-section-heading {
+  margin: var(--space-medium) 0 0;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-color-deemphasized);
+}
+
+.pageportal-panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxsmall);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.pageportal-panel-empty {
+  margin: 0;
+  color: var(--text-color-deemphasized);
+}
+
+.pageportal-panel-session {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xsmall);
+}
+
+.pageportal-panel-session-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-small);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-xsmall) var(--space-small);
+  border: none;
+  border-radius: var(--border-radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+
+  &:hover {
+    background-color: var(--button-background-color-ghost-hover);
+  }
+
+  &:hover:active {
+    background-color: var(--button-background-color-ghost-active);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-outline);
+  }
+}
+
+.pageportal-panel-favicon {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.pageportal-panel-session-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pageportal-panel-session-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pageportal-panel-meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--font-size-small);
+  color: var(--text-color-deemphasized);
+}
+
+.pageportal-panel-identity {
+  flex: none;
+  padding: 0 var(--space-xsmall);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-small);
+  font-size: var(--font-size-small);
+  color: var(--text-color-deemphasized);
+
+  &[identity="user"] {
+    border-color: var(--border-color-selected);
+    color: var(--text-color);
+  }
+}
+
+.pageportal-panel-activity-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-small);
+  padding: var(--space-xxsmall) var(--space-small);
+  border-inline-start: 2px solid transparent;
+
+  > .pageportal-panel-meta {
+    flex-basis: 100%;
+  }
+
+  &:not([outcome="ok"]) {
+    border-inline-start-color: var(--border-color-error);
+  }
+}
+
+.pageportal-panel-activity-line {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pageportal-panel-outcome {
+  flex: none;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-color-error);
+}
+
+#pageportal-panel-watch-toggle {
+  margin-block: var(--space-xsmall);
+}
+
+#pageportal-panel-hint {
+  margin: 0;
+  font-size: var(--font-size-small);
+  color: var(--text-color-deemphasized);
+}
+
+#pageportal-panel-activity {
+  max-height: 16em;
+  overflow-y: auto;
+}

@@ -1,0 +1,31 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+<panelview id="pageportal-panel" class="PanelUI-subView" role="document">
+  <vbox id="pageportal-panel-container">
+    <hbox id="pageportal-panel-header">
+      <html:img id="pageportal-panel-icon" src="resource://usercontext-content/robot.svg" alt=""/>
+      <vbox flex="1">
+        <html:h1 id="pageportal-panel-title" data-l10n-id="pageportal-panel-heading"/>
+        <description id="pageportal-panel-status" aria-live="polite"/>
+      </vbox>
+    </hbox>
+
+    <html:moz-button id="pageportal-panel-stop-button" closemenu="none"></html:moz-button>
+
+    <html:h2 class="pageportal-panel-section-heading" data-l10n-id="pageportal-panel-sessions-heading"/>
+    <html:ul id="pageportal-panel-sessions" class="pageportal-panel-list"></html:ul>
+    <description id="pageportal-panel-no-sessions" class="pageportal-panel-empty" data-l10n-id="pageportal-panel-no-sessions"/>
+
+    <html:h2 class="pageportal-panel-section-heading" data-l10n-id="pageportal-panel-activity-heading"/>
+    <html:ol id="pageportal-panel-activity" class="pageportal-panel-list"></html:ol>
+    <description id="pageportal-panel-no-activity" class="pageportal-panel-empty" data-l10n-id="pageportal-panel-no-activity"/>
+
+    <toolbarseparator/>
+    <html:moz-toggle id="pageportal-panel-watch-toggle"
+                     data-l10n-id="pageportal-panel-watch-toggle"
+                     data-l10n-attrs="label, description"/>
+    <description id="pageportal-panel-hint" data-l10n-id="pageportal-panel-hint"/>
+  </vbox>
+</panelview>

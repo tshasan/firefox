@@ -18,6 +18,7 @@
   preview/smartTabGroups.ftl                       (../locales-preview/smartTabGroups.ftl)
   preview/privacyPreferences.ftl                   (../locales-preview/privacyPreferences.ftl)
   preview/remoteControl.ftl                          (../locales-preview/remoteControl.ftl)
+  preview/pagePortal.ftl                           (../locales-preview/pagePortal.ftl)
   preview/newtabPreview.ftl                        (../locales-preview/newtabPreview.ftl)
   preview/widgets.ftl                              (../locales-preview/widgets.ftl)
 

@@ -24,6 +24,7 @@ category browser-before-ui-startup moz-src:///browser/components/privatebrowsing
 #ifdef NIGHTLY_BUILD
 category browser-before-ui-startup moz-src:///browser/components/remotecontrol/RemoteControlPanel.sys.mjs RemoteControlPanel.init
 #endif
+category browser-before-ui-startup moz-src:///browser/components/pageportal/PagePortalPanel.sys.mjs PagePortalPanel.init
 category browser-before-ui-startup resource:///modules/AboutHomeStartupCache.sys.mjs AboutHomeStartupCache.init
 category browser-before-ui-startup moz-src:///browser/components/AccountsGlue.sys.mjs AccountsGlue.init
 category browser-before-ui-startup moz-src:///browser/modules/ObserverForwarder.sys.mjs ObserverForwarder.init

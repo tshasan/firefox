@@ -50,6 +50,7 @@ DIRS += [
     "nimbus",
     "originattributes",
     "pagedata",
+    "pageportal",
     "passwordmgr",
     "permissions",
     "pictureinpicture",

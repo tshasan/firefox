@@ -1,0 +1,8 @@
+[DEFAULT]
+support-files = ["shop.html"]
+prefs = [
+  "browser.pageportal.enabled=true",
+  "browser.tabs.groups.enabled=true",
+]
+
+["browser_pageportal_panel.js"]
