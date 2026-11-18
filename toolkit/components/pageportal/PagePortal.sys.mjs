@@ -396,7 +396,7 @@ export const PagePortal = {
    * @param {OpenOptions} options
    * @returns {Promise<SessionInfo>}
    */
-  async open({ url, surface = "tab", identity = "isolated" }) {
+  async open({ url, surface = "tab", identity = "isolated", window }) {
     ensureAllowed();
     if (surface === "hidden") {
       throw new PagePortalError(
@@ -419,8 +419,9 @@ export const PagePortal = {
       identity,
     });
 
-    const win = Services.wm.getMostRecentNonPBWindow("navigator:browser");
-    if (!win?.gBrowser) {
+    const win =
+      window ?? Services.wm.getMostRecentNonPBWindow("navigator:browser");
+    if (!win?.gBrowser || win.closed) {
       throw new PagePortalError("unsupported", "No browser window is open.");
     }
     const deadline = ChromeUtils.now() + DEFAULT_TIMEOUT_MS;

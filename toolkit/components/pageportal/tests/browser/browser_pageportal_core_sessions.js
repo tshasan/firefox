@@ -85,6 +85,28 @@ add_task(async function test_tabs_are_grouped_and_closing_forgets_them() {
   ok(!secondTab.isConnected || secondTab.closing, "close closes the tab");
 });
 
+add_task(async function test_open_in_a_given_window() {
+  const otherWindow = await BrowserTestUtils.openNewBrowserWindow();
+  await SimpleTest.promiseFocus(otherWindow);
+
+  const info = await PagePortal.open({ url: CLICK_URL, window });
+  const agentTabs = win =>
+    win.gBrowser.tabs.filter(tab => tab.group?.label === "Agent");
+  Assert.deepEqual(
+    agentTabs(window).map(tab => tab.linkedBrowser.currentURI.spec),
+    [CLICK_URL],
+    "The tab opens in the Agent group of the window it was asked for"
+  );
+  Assert.deepEqual(
+    agentTabs(otherWindow),
+    [],
+    "The most recent window gets no agent tab"
+  );
+
+  await PagePortal.close(info.sessionId);
+  await BrowserTestUtils.closeWindow(otherWindow);
+});
+
 add_task(async function test_headless_read() {
   const { url, title, text } = await PagePortal.read(
     { url: CLICK_URL },

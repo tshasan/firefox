@@ -27,6 +27,8 @@ export type OpenOptions = {
   url: string;
   surface?: Surface;
   identity?: Identity;
+  /** The browser window to open the tab in, for chrome callers. Defaults to the most recent non-private one. */
+  window?: Window;
 };
 
 export type ReadResult = {

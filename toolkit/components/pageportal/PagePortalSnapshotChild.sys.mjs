@@ -598,7 +598,7 @@ function addContexts(elements, described) {
  * @param {InteractiveElement} element
  * @returns {string}
  */
-function elementLine({
+export function elementLine({
   ref,
   role,
   inputType,
