@@ -142,14 +142,14 @@ describe("pageportal-mcp against a fake BiDi endpoint", () => {
     ]);
   });
 
-  it("connects lazily, opens an isolated session by default and returns one line", async () => {
+  it("connects lazily, opens an isolated session by default and returns the page", async () => {
     const result = await client.callTool({
       name: "browser_open",
       arguments: { url: "https://example.com/" },
     });
     assert.equal(
       textOf(result),
-      's1 tab isolated https://example.com/ "Example"'
+      `s1 tab isolated https://example.com/ "Example"\n\n${SNAPSHOT.markdown}`
     );
     assert.equal(fake.received[0].method, "session.new");
     assert.deepEqual(portalCalls(fake), [
@@ -157,6 +157,55 @@ describe("pageportal-mcp against a fake BiDi endpoint", () => {
         method: "moz:pageportal.open",
         params: { url: "https://example.com/", identity: "isolated" },
       },
+      { method: "moz:pageportal.snapshot", params: { sessionId: "s1" } },
+    ]);
+  });
+
+  it("returns only what changed after an act that stays on the page", async () => {
+    fake.handlers["moz:pageportal.snapshot"] = () => ({
+      markdown:
+        'Cart: empty\nRed mug\n\n[e1] button "Add to cart"\n[e2] link "Home"',
+    });
+    await client.callTool({
+      name: "browser_snapshot",
+      arguments: { sessionId: "s1" },
+    });
+    fake.handlers["moz:pageportal.act"] = () => ({
+      ok: true,
+      navigated: false,
+      snapshot: {
+        markdown:
+          'Cart: 1 item\nRed mug\n\n[e1] button "Add to cart"\n[e2] link "Home"\n[e3] button "Checkout"',
+      },
+    });
+    const changed = await client.callTool({
+      name: "browser_act",
+      arguments: { sessionId: "s1", action: "click", ref: "e1" },
+    });
+    assert.equal(
+      textOf(changed),
+      'clicked e1\n\nnew text:\nCart: 1 item\n\nnew or changed elements (other refs unchanged):\n[e3] button "Checkout"'
+    );
+    const unchanged = await client.callTool({
+      name: "browser_act",
+      arguments: { sessionId: "s1", action: "scroll" },
+    });
+    assert.equal(textOf(unchanged), "scrolled down\n\nno visible change");
+  });
+
+  it("marks only side-effect-free tools read-only", async () => {
+    const { tools } = await client.listTools();
+    const readOnly = tools
+      .filter(t => t.annotations?.readOnlyHint)
+      .map(t => t.name)
+      .sort();
+    assert.deepEqual(readOnly, [
+      "browser_find",
+      "browser_read",
+      "browser_screenshot",
+      "browser_snapshot",
+      "browser_tabs",
+      "browser_wait",
     ]);
   });
 

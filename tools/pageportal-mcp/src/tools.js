@@ -161,26 +161,108 @@ function actOutcome(a) {
 const listOf = (result, key) =>
   Array.isArray(result) ? result : (result?.[key] ?? []);
 
+// Page text sent with a newly loaded page; browser_read has the rest.
+const PAGE_TEXT_LIMIT = 4000;
+const CHANGED_TEXT_LIMIT = 2000;
+
+/**
+ * @param {string} markdown - Firefox's snapshot markdown: page text, a blank
+ *   line, then one `[e12] ...` line per element.
+ */
+function splitSnapshot(markdown) {
+  const lines = markdown.split("\n");
+  const first = lines.findIndex(line => /^\[e\d+\] /.test(line));
+  return first === -1
+    ? { text: lines, elements: [] }
+    : { text: lines.slice(0, first), elements: lines.slice(first) };
+}
+
+function capText(lines, limit, hint) {
+  let out = "";
+  for (const line of lines) {
+    if (out.length + line.length > limit) {
+      return `${out}… ${hint}\n`;
+    }
+    out += `${line}\n`;
+  }
+  return out;
+}
+
+function pageText(snapshot) {
+  const { text, elements } = splitSnapshot(snapshot.markdown);
+  return (
+    capText(
+      text,
+      PAGE_TEXT_LIMIT,
+      "page text cut; browser_read has all of it"
+    ) + elements.join("\n")
+  );
+}
+
+/**
+ * What changed since the session's previous snapshot, which the model already
+ * has, so an action that stays on the page costs a few lines, not the page.
+ */
+function pageChanges(previous, snapshot) {
+  const before = splitSnapshot(previous.markdown);
+  const after = splitSnapshot(snapshot.markdown);
+  const oldText = new Set(before.text);
+  const oldElements = new Set(before.elements);
+  const addedText = after.text.filter(
+    line => line.trim() && !oldText.has(line)
+  );
+  const changed = after.elements.filter(line => !oldElements.has(line));
+  if (!addedText.length && !changed.length) {
+    return "no visible change";
+  }
+  let out = "";
+  if (addedText.length) {
+    out += `new text:\n${capText(addedText, CHANGED_TEXT_LIMIT, "more; use browser_read")}`;
+  }
+  if (changed.length) {
+    out += `${out ? "\n" : ""}new or changed elements (other refs unchanged):\n${changed.join("\n")}`;
+  }
+  return out.trimEnd();
+}
+
 /**
  * @param {import("@modelcontextprotocol/sdk/server/mcp.js").McpServer} server
  * @param {ReturnType<import("./pageportal.js").pageportal>} call
  */
 export function registerTools(server, call) {
-  const tool = (name, description, inputSchema, run) =>
-    server.registerTool(name, { description, inputSchema }, async args => {
-      try {
-        return await run(args);
-      } catch (e) {
-        if (e instanceof PortalError) {
-          return errorResult(e.code, e.message);
+  /** @type {Map<string, {markdown: string}>} */
+  const lastSnapshots = new Map();
+  const remember = (sessionId, snapshot) => {
+    lastSnapshots.set(sessionId, snapshot);
+    return snapshot;
+  };
+  const withPage = async info => {
+    const snapshot = remember(
+      info.sessionId,
+      await call("snapshot", { sessionId: info.sessionId })
+    );
+    return `${sessionLine(info)}\n\n${pageText(snapshot)}`;
+  };
+  const READ_ONLY = { readOnlyHint: true };
+  const tool = (name, description, inputSchema, run, annotations = {}) =>
+    server.registerTool(
+      name,
+      { description, inputSchema, annotations },
+      async args => {
+        try {
+          return await run(args);
+        } catch (e) {
+          if (e instanceof PortalError) {
+            return errorResult(e.code, e.message);
+          }
+          return errorResult("internal", e.message);
         }
-        return errorResult("internal", e.message);
       }
-    });
+    );
 
   tool(
     "browser_open",
-    'Open a page in Firefox and get its session id for the other browser_* tools. Example: {"url":"https://example.com"}',
+    'Open a URL in a Firefox tab and return its session id, page text and e12-style element refs for browser_act. Example: {"url":"https://example.com"}',
     {
       url: z.string().describe("Absolute URL"),
       surface: z
@@ -201,13 +283,16 @@ export function registerTools(server, call) {
       if (surface) {
         params.surface = surface;
       }
-      return text(sessionLine(await call("open", params)));
+      const info = await call("open", params);
+      return text(
+        surface === "hidden" ? sessionLine(info) : await withPage(info)
+      );
     }
   );
 
   tool(
     "browser_read",
-    'Get the readable text of a page. Cheapest way to read articles and docs. Pass sessionId for an open page, or url to read without opening a tab. Example: {"url":"https://en.wikipedia.org/wiki/Firefox"}',
+    'Read the text of a web page. Cheapest way to read articles and docs. Pass sessionId for an open page, or url to read without opening a tab. Example: {"url":"https://en.wikipedia.org/wiki/Firefox"}',
     {
       sessionId: sessionId.optional(),
       url: z
@@ -238,12 +323,13 @@ export function registerTools(server, call) {
       }
       const r = await call("read", params);
       return text(`${r.title} (${r.url})\n\n${r.text}`);
-    }
+    },
+    READ_ONLY
   );
 
   tool(
     "browser_snapshot",
-    'Get the page text and its interactive elements as e12-style refs for browser_act. Example: {"sessionId":"s1"}',
+    'Snapshot an open page: its text and interactive elements as e12-style refs for browser_act. Example: {"sessionId":"s1"}',
     {
       sessionId,
       maxTextLength: z
@@ -257,7 +343,9 @@ export function registerTools(server, call) {
         .optional()
         .describe("Only what is currently on screen"),
     },
-    async args => text((await call("snapshot", args)).markdown)
+    async args =>
+      text(remember(args.sessionId, await call("snapshot", args)).markdown),
+    READ_ONLY
   );
 
   tool(
@@ -276,12 +364,13 @@ export function registerTools(server, call) {
       return text(
         elements.length ? elements.map(elementLine).join("\n") : "no matches"
       );
-    }
+    },
+    READ_ONLY
   );
 
   tool(
     "browser_act",
-    'Click, type or press keys on the page using e12-style refs from browser_snapshot. Returns the outcome and the updated page. Example: {"sessionId":"s1","action":"fill","ref":"e12","value":"hello"}',
+    'Click, type or press keys on a page using e12-style refs. Returns the outcome and what changed on the page, or the new page after a navigation. Example: {"sessionId":"s1","action":"fill","ref":"e12","value":"hello"}',
     {
       sessionId,
       action: z
@@ -318,8 +407,17 @@ export function registerTools(server, call) {
         return errorResult(r.error, r.message);
       }
       const outcome = actOutcome(action) + (r.navigated ? ", navigated" : "");
+      if (!r.snapshot?.markdown) {
+        return text(outcome);
+      }
+      const previous = lastSnapshots.get(args.sessionId);
+      remember(args.sessionId, r.snapshot);
       return text(
-        r.snapshot?.markdown ? `${outcome}\n\n${r.snapshot.markdown}` : outcome
+        `${outcome}\n\n${
+          previous && !r.navigated
+            ? pageChanges(previous, r.snapshot)
+            : pageText(r.snapshot)
+        }`
       );
     }
   );
@@ -336,7 +434,8 @@ export function registerTools(server, call) {
         .optional()
         .describe("Give up after this many milliseconds"),
     },
-    async args => text((await call("wait", args)).status)
+    async args => text((await call("wait", args)).status),
+    READ_ONLY
   );
 
   tool(
@@ -348,12 +447,13 @@ export function registerTools(server, call) {
       return text(
         sessions.length ? sessions.map(sessionLine).join("\n") : "no sessions"
       );
-    }
+    },
+    READ_ONLY
   );
 
   tool(
     "browser_navigate",
-    'Load a new URL in an open session. Example: {"sessionId":"s1","url":"https://example.com/login"}',
+    'Navigate an open session to a new URL; returns the new page like browser_open. Example: {"sessionId":"s1","url":"https://example.com/login"}',
     {
       sessionId,
       url: z.string().describe("Absolute URL"),
@@ -361,30 +461,24 @@ export function registerTools(server, call) {
     async args => {
       const r = await call("navigate", args);
       return text(
-        r?.sessionId
-          ? sessionLine(r)
-          : `navigated ${args.sessionId} to ${args.url}`
+        await withPage(
+          r?.sessionId ? r : { ...args, sessionId: args.sessionId }
+        )
       );
     }
   );
 
   tool(
     "browser_screenshot",
-    'PNG of the visible page, or of one element. Use browser_snapshot instead unless layout or images matter. Example: {"sessionId":"s1"}',
-    {
-      sessionId,
-      ref: ref
-        .optional()
-        .describe(
-          "e12-style ref from browser_snapshot, to capture only that element"
-        ),
-    },
+    'Screenshot the visible page as a PNG. Use browser_snapshot instead unless layout or images matter. Example: {"sessionId":"s1"}',
+    { sessionId },
     async args => {
       const r = await call("screenshot", args);
       return {
         content: [{ type: "image", data: r.data, mimeType: "image/png" }],
       };
-    }
+    },
+    READ_ONLY
   );
 
   tool(
@@ -393,6 +487,7 @@ export function registerTools(server, call) {
     { sessionId },
     async args => {
       await call("close", args);
+      lastSnapshots.delete(args.sessionId);
       return text(`closed ${args.sessionId}`);
     }
   );
