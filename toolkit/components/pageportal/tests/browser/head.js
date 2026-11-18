@@ -80,7 +80,6 @@ async function answer(dialog, allow) {
   return message;
 }
 
-
 /** @type {import("../../../ml/tests/MLTestUtils.sys.mjs")} */
 const { MLTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/MLTestUtils.sys.mjs"
@@ -95,7 +94,6 @@ function getSnapshotActor(tab) {
     "PagePortalSnapshot"
   );
 }
-
 
 const { PagePortal } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/pageportal/PagePortal.sys.mjs"
