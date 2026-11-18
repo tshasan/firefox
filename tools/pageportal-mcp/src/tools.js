@@ -18,7 +18,21 @@ const HINTS = {
     "this Firefox has no Pageportal; ask the user for a Firefox Nightly with Pageportal",
   "invalid argument": "fix the arguments and call again",
   "no such frame": "call browser_tabs for open session ids",
+  "no-such-session": "call browser_tabs for open session ids",
+  "invalid-argument": "fix the arguments and call again",
+  disabled: "Pageportal is turned off in this Firefox; ask the user",
 };
+
+// BiDi error codes are a fixed list, so Firefox prefixes the Pageportal code
+// to the message instead.
+const PAGEPORTAL_CODES = new Set([
+  "no-such-session",
+  "unsupported",
+  "denied",
+  "stopped",
+  "invalid-argument",
+  "disabled",
+]);
 
 const sessionId = z
   .string()
@@ -30,6 +44,12 @@ function text(t) {
 }
 
 function errorResult(code, message) {
+  const separator = message.indexOf(": ");
+  const prefix = message.slice(0, separator);
+  if (separator > 0 && PAGEPORTAL_CODES.has(prefix)) {
+    code = prefix;
+    message = message.slice(separator + 2);
+  }
   const hint = HINTS[code];
   return {
     content: [
