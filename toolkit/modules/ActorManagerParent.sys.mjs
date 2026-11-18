@@ -517,6 +517,26 @@ let JSWINDOWACTORS = {
     safeForUntrustedWebProcess: true,
   },
 
+  PagePortalAct: {
+    parent: {
+      esModuleURI: "resource://gre/actors/PagePortalActParent.sys.mjs",
+    },
+    child: {
+      esModuleURI: "resource://gre/actors/PagePortalActChild.sys.mjs",
+    },
+    matches: [
+      "http://*/*",
+      "https://*/*",
+      "file:///*",
+      "moz-extension://*",
+      "data:text/html,*",
+      "about:reader?*",
+      "about:smartpage?*",
+    ],
+    messageManagerGroups: ["browsers"],
+    safeForUntrustedWebProcess: true,
+  },
+
   PopupAndRedirectBlocking: {
     parent: {
       esModuleURI:

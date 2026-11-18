@@ -1,0 +1,13 @@
+[DEFAULT]
+support-files = [
+  "act.html",
+  "head.js",
+  "link_target.html",
+  "record_submit.sjs",
+]
+
+["browser_pageportal_act_click.js"]
+
+["browser_pageportal_act_forms.js"]
+
+["browser_pageportal_act_keys.js"]
