@@ -4,10 +4,10 @@
 "use strict";
 
 add_task(async function test_isolated_identity_does_not_send_user_cookies() {
-  const user = await PagePortal.open({
-    url: COOKIE_URL + "?set",
-    identity: "user",
-  });
+  const [user] = await Promise.all([
+    PagePortal.open({ url: COOKIE_URL + "?set", identity: "user" }),
+    answerWindowPrompt(window, true),
+  ]);
   const userRead = await PagePortal.read({ sessionId: user.sessionId });
   ok(
     !userRead.text.includes("pageportal=from-user"),

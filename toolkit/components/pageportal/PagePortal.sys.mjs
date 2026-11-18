@@ -206,7 +206,9 @@ function isolatedUserContextId() {
  */
 function agentGroupIn(win) {
   const group = agentGroups.get(win);
-  return group?.isConnected && group.ownerGlobal === win ? group : null;
+  return group?.isConnected && group.ownerDocument === win.document
+    ? group
+    : null;
 }
 
 /**
@@ -252,15 +254,12 @@ async function withDeadline(promise, deadline) {
  */
 function listenForCommit(browser, deadline, requestedURI) {
   const { promise, resolve } = Promise.withResolvers();
-  const flags =
-    Ci.nsIWebProgress.NOTIFY_LOCATION | Ci.nsIWebProgress.NOTIFY_STATE_WINDOW;
+  // A tabs progress listener keeps reporting across the process switch away
+  // from the tab's initial about:blank, which a listener on the browser misses.
+  const tabBrowser = browser.getTabBrowser();
   const listener = {
-    QueryInterface: ChromeUtils.generateQI([
-      "nsIWebProgressListener",
-      "nsISupportsWeakReference",
-    ]),
-    onLocationChange(webProgress, _request, location, locationFlags) {
-      if (!webProgress.isTopLevel) {
+    onLocationChange(aBrowser, webProgress, _request, location, locationFlags) {
+      if (aBrowser !== browser || !webProgress.isTopLevel) {
         return;
       }
       const sameDocument =
@@ -274,24 +273,26 @@ function listenForCommit(browser, deadline, requestedURI) {
       }
       resolve();
     },
-    onStateChange(webProgress, _request, stateFlags) {
+    onStateChange(aBrowser, webProgress, _request, stateFlags) {
       const { STATE_STOP, STATE_IS_WINDOW } = Ci.nsIWebProgressListener;
       if (
+        aBrowser === browser &&
         webProgress.isTopLevel &&
         stateFlags & STATE_STOP &&
-        stateFlags & STATE_IS_WINDOW
+        stateFlags & STATE_IS_WINDOW &&
+        browser.currentURI.spec !== "about:blank"
       ) {
         resolve();
       }
     },
   };
-  browser.addProgressListener(listener, flags);
+  tabBrowser.addTabsProgressListener(listener);
   let listening = true;
   const cancel = () => {
     resolve();
     if (listening) {
       listening = false;
-      browser.removeProgressListener(listener, flags);
+      tabBrowser.removeTabsProgressListener(listener);
     }
   };
   withDeadline(promise, deadline).then(cancel);
@@ -714,8 +715,8 @@ export const PagePortal = {
    */
   async close(sessionId) {
     ensureAllowed();
-    const { tab } = getSession(sessionId);
+    const { tab, browser } = getSession(sessionId);
     sessions.delete(sessionId);
-    tab.ownerGlobal.gBrowser.removeTab(tab);
+    browser.getTabBrowser().removeTab(tab);
   },
 };
