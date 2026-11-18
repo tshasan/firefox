@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Async test</title></head>
+<body>
+  <p id="result">Waiting</p>
+  <button id="microtask" onclick="Promise.resolve().then(() => result.textContent = 'Microtask result')">Microtask</button>
+  <button id="message" onclick="window.onmessage = () => result.textContent = 'Message result'; postMessage('', '*')">Message</button>
+  <button id="fetch" onclick="fetch('delayed_text.sjs').then(r => r.text()).then(text => result.textContent = text)">Fetch</button>
+</body>
+</html>

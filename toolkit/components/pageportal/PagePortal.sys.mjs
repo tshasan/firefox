@@ -24,9 +24,6 @@ const lazy = XPCOMUtils.declareLazy({
 });
 
 const DEFAULT_TIMEOUT_MS = 15000;
-// Lets the page's own handlers for an action run and render before the
-// snapshot that reports its effect.
-const ACT_SETTLE_MS = 250;
 const AGENT_GROUP_LABEL = "Agent";
 const ISOLATED_USER_CONTEXT_PREF = "browser.pageportal.isolatedUserContextId";
 const TIMED_OUT = Symbol("timed-out");
@@ -305,10 +302,9 @@ function listenForCommit(browser, deadline, requestedURI) {
  *
  * @param {Session} session
  * @param {number} deadline
- * @param {number} [settleDelayMs]
  * @returns {Promise<WaitResult["status"]>}
  */
-async function waitForReady(session, deadline, settleDelayMs) {
+async function waitForReady(session, deadline) {
   const { browser, loadId } = session;
   const traceId = lazy.PageExtractorEvent.nextTraceId();
   while (true) {
@@ -336,7 +332,7 @@ async function waitForReady(session, deadline, settleDelayMs) {
     let result;
     try {
       result = await withDeadline(
-        actor.waitForPageReady(traceId, remainingMs, settleDelayMs),
+        actor.waitForPageReady(traceId, remainingMs, undefined, true),
         deadline
       );
     } catch (error) {
@@ -502,6 +498,7 @@ export const PagePortal = {
     if ("sessionId" in target) {
       const session = getSession(target.sessionId);
       await checkGate(sessionRequest("read", target.sessionId, session));
+      await waitForReady(session, ChromeUtils.now() + DEFAULT_TIMEOUT_MS);
       const windowGlobal = session.browser.browsingContext.currentWindowGlobal;
       const result = await windowGlobal
         .getActor("PageExtractor")
@@ -640,13 +637,12 @@ export const PagePortal = {
       return result;
     }
 
+    // The act actor already let a non-navigating action's effects settle.
     if (result.navigated) {
       if (!replaced()) {
         await listenForCommit(browser, deadline).promise;
       }
       await waitForReady(session, deadline);
-    } else {
-      await waitForReady(session, deadline, ACT_SETTLE_MS);
     }
 
     const verdictForSnapshot = await lazy.PagePortalGate.check(

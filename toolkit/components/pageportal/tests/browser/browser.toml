@@ -1,8 +1,10 @@
 [DEFAULT]
 support-files = [
   "act.html",
+  "async.html",
   "click.html",
   "cookie_echo.sjs",
+  "delayed_text.sjs",
   "form.html",
   "form_submit.sjs",
   "head.js",

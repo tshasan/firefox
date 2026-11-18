@@ -14,14 +14,19 @@ const lazy = XPCOMUtils.declareLazy({
   PagePortalRefs:
     "moz-src:///toolkit/components/pageportal/PagePortalRefs.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
 /**
- * How long after an action a navigation it started still counts as caused by
- * it. Link clicks and form submissions start their load within a task or two.
+ * Caps each wait for the content process to go idle after an action.
  */
-const NAVIGATION_WINDOW_MS = 500;
+const IDLE_TIMEOUT_MS = 100;
+
+/**
+ * Caps the wait for requests an action started, such as a fetch whose
+ * response re-renders the page.
+ */
+const REQUEST_SETTLE_MS = 1000;
+const REQUEST_POLL_MS = 10;
 
 const UNFILLABLE_INPUT_TYPES = new Set([
   "button",
@@ -167,8 +172,8 @@ export class PagePortalActChild extends JSWindowActorChild {
   }
 
   /**
-   * Runs `run`, then waits briefly for the top-level document to start a
-   * navigation or change its URL.
+   * Runs `run`, then waits for the top-level document to start a navigation or
+   * change its URL, or else for the work the action queued to settle.
    *
    * @param {() => Promise<void>} run
    * @returns {Promise<ActResult>}
@@ -203,15 +208,54 @@ export class PagePortalActChild extends JSWindowActorChild {
       Ci.nsIWebProgress.NOTIFY_STATE_DOCUMENT |
         Ci.nsIWebProgress.NOTIFY_LOCATION
     );
-    let timer;
+    const requestsBefore = new Set(this.#httpRequests());
     try {
       await run();
-      timer = lazy.setTimeout(() => resolve(false), NAVIGATION_WINDOW_MS);
+      // The settle can outlive this actor when the action navigated.
+      this.#settle(requestsBefore).then(
+        () => resolve(false),
+        () => resolve(false)
+      );
       return { ok: true, navigated: await promise };
     } finally {
-      lazy.clearTimeout(timer);
       webProgress.removeProgressListener(listener);
     }
+  }
+
+  /**
+   * @returns {nsIRequest[]} The document's in-flight http requests.
+   */
+  #httpRequests() {
+    const requests = [];
+    for (const request of this.document.documentLoadGroup?.requests ?? []) {
+      if (request instanceof Ci.nsIHttpChannel && request.isPending()) {
+        requests.push(request);
+      }
+    }
+    return requests;
+  }
+
+  /**
+   * Resolves once the tasks an action queued have run and the requests it
+   * started have finished, so their DOM updates show in the next snapshot.
+   * Timers the page set are not waited for, as background tabs delay them to
+   * a second or more.
+   *
+   * @param {Set<nsIRequest>} requestsBefore
+   */
+  async #settle(requestsBefore) {
+    const idle = () =>
+      new Promise(resolve =>
+        ChromeUtils.idleDispatch(resolve, { timeout: IDLE_TIMEOUT_MS })
+      );
+    await idle();
+    const deadline = ChromeUtils.now() + REQUEST_SETTLE_MS;
+    const started = () =>
+      this.#httpRequests().some(request => !requestsBefore.has(request));
+    while (started() && ChromeUtils.now() < deadline) {
+      await new Promise(resolve => lazy.setTimeout(resolve, REQUEST_POLL_MS));
+    }
+    await idle();
   }
 
   /**

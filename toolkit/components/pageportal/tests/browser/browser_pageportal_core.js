@@ -3,6 +3,10 @@
 
 "use strict";
 
+const { ProfilerTestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/ProfilerTestUtils.sys.mjs"
+);
+
 add_task(async function test_click_returns_a_snapshot_of_its_effect() {
   const { sessionId, url, title } = await PagePortal.open({ url: CLICK_URL });
   is(url, CLICK_URL, "The session is on the requested page once open resolves");
@@ -35,6 +39,82 @@ add_task(async function test_click_returns_a_snapshot_of_its_effect() {
   ok(
     !result.snapshot.text.includes("Not clicked"),
     "The snapshot was taken after the click"
+  );
+
+  await PagePortal.close(sessionId);
+});
+
+add_task(async function test_act_snapshot_shows_async_effects() {
+  const { sessionId } = await PagePortal.open({
+    url: TEST_ROOT + "async.html",
+  });
+  for (const [query, expected] of [
+    ["microtask", "Microtask result"],
+    ["message", "Message result"],
+    ["fetch", "Fetched result"],
+  ]) {
+    const [button] = await PagePortal.find(sessionId, { query });
+    const result = await PagePortal.act(sessionId, {
+      action: "click",
+      ref: button.ref,
+    });
+    ok(!result.navigated, `The ${query} click did not navigate`);
+    ok(
+      result.snapshot.text.includes(expected),
+      `The snapshot shows the update the ${query} click queued`
+    );
+  }
+  await PagePortal.close(sessionId);
+});
+
+/**
+ * PageExtractor's readiness wait runs the page's idle callback, which a
+ * background tab only gets about once a second, so a non-navigating act and a
+ * read of a page already known to be ready must not go through it.
+ */
+add_task(async function test_act_and_read_skip_the_readiness_wait() {
+  const { sessionId } = await PagePortal.open({ url: CLICK_URL });
+  const [button] = await PagePortal.find(sessionId, { query: "press" });
+
+  const waits = async callback => {
+    await ProfilerTestUtils.startProfilerForMarkerTests();
+    let profile;
+    try {
+      await callback();
+      profile = await ProfilerTestUtils.stopNowAndGetProfile();
+    } finally {
+      if (Services.profiler.IsActive()) {
+        await Services.profiler.StopProfiler();
+      }
+    }
+    return ProfilerTestUtils.getPayloadsOfTypeFromAllThreads(
+      profile,
+      "PageExtractor"
+    ).filter(
+      marker =>
+        marker.phase === "wait-for-ready" && marker.process === "content"
+    );
+  };
+
+  let result;
+  const actWaits = await waits(async () => {
+    result = await PagePortal.act(sessionId, {
+      action: "click",
+      ref: button.ref,
+    });
+  });
+  ok(result.snapshot.text.includes("Clicked once"), "The click took effect");
+  Assert.deepEqual(actWaits, [], "A non-navigating act doesn't wait");
+
+  let read;
+  const readWaits = await waits(async () => {
+    read = await PagePortal.read({ sessionId });
+  });
+  ok(read.text.includes("Clicked once"), "read returns the page text");
+  is(
+    readWaits.length,
+    1,
+    "read checks readiness once, and getText doesn't wait again on a hidden tab"
   );
 
   await PagePortal.close(sessionId);
