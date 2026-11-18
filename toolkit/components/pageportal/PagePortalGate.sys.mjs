@@ -29,6 +29,19 @@ const SUBMIT_TYPES = ["submit", "image"];
  */
 const grants = new Map();
 
+/**
+ * Password acts the user already confirmed through a caller's confirmation,
+ * with the host the prompt named, so the act's own check does not ask again.
+ * The caller hands the same action object to both checks.
+ *
+ * @type {WeakMap<object, string>}
+ */
+const confirmedPasswordActs = new WeakMap();
+
+const CONFIRM_REASONS = {
+  "private-untrusted": "pageportal-confirm-reason-private-untrusted",
+};
+
 let stopped = false;
 
 /**
@@ -72,7 +85,11 @@ function perActionConfirmation(request, url) {
     return null;
   }
   if (target.isPassword) {
-    return { id: "pageportal-confirm-password", args: { site } };
+    const confirmed = confirmedPasswordActs.get(request.action) == site;
+    confirmedPasswordActs.delete(request.action);
+    return confirmed
+      ? null
+      : { id: "pageportal-confirm-password", args: { site } };
   }
   if (target.autocomplete?.split(" ").some(t => t.startsWith("cc-"))) {
     return { id: "pageportal-confirm-payment", args: { site } };
@@ -89,9 +106,56 @@ function perActionConfirmation(request, url) {
 }
 
 /**
+ * The confirmation a caller asked for, naming the action, its target and,
+ * when it types, the value, since that is what would leave.
+ *
+ * @param {GateRequest} request
+ * @param {URL} url
+ * @returns {{ id: string, args: object }}
+ */
+function callerConfirmation({ action, confirm: { element } }, url) {
+  const site = url.host;
+  const args = { site, role: element?.role, name: element?.name };
+  switch (action?.action) {
+    case "click":
+      return { id: "pageportal-confirm-agent-click", args };
+    case "fill":
+      return element?.inputType == "password"
+        ? { id: "pageportal-confirm-password", args: { site } }
+        : {
+            id: "pageportal-confirm-agent-fill",
+            args: { ...args, value: action.value },
+          };
+    case "select":
+      return {
+        id: "pageportal-confirm-agent-select",
+        args: { ...args, value: action.value },
+      };
+    case "check":
+      return {
+        id: action.checked
+          ? "pageportal-confirm-agent-check"
+          : "pageportal-confirm-agent-uncheck",
+        args,
+      };
+    case "press":
+      return {
+        id: element
+          ? "pageportal-confirm-agent-press-element"
+          : "pageportal-confirm-agent-press",
+        args: { ...args, key: action.key },
+      };
+    default:
+      return { id: "pageportal-confirm-agent-scroll", args: { site } };
+  }
+}
+
+/**
  * Shows a prompt naming the AI agent as the requester and resolves to whether
  * the user allowed it. It is tab modal on the request's tab when there is one,
- * and window modal on the most recent browser window otherwise.
+ * and window modal on the most recent browser window otherwise. A caller's
+ * confirmation is always window modal: agent tabs open in the background, and
+ * a prompt on one would leave the agent waiting on a prompt the user cannot see.
  *
  * @param {GateRequest} request
  * @param {string} id
@@ -100,20 +164,26 @@ function perActionConfirmation(request, url) {
 async function confirm(request, id, args) {
   let browsingContext = request.browsingContext?.top;
   let modalType = Services.prompt.MODAL_TYPE_TAB;
-  if (!browsingContext || browsingContext.isDiscarded) {
-    browsingContext =
-      Services.wm.getMostRecentWindow("navigator:browser")?.browsingContext;
+  if (request.confirm || !browsingContext || browsingContext.isDiscarded) {
+    browsingContext = (
+      request.confirm?.window ??
+      Services.wm.getMostRecentWindow("navigator:browser")
+    )?.browsingContext;
     modalType = Services.prompt.MODAL_TYPE_WINDOW;
   }
   if (!browsingContext) {
     return false;
   }
-  const [title, message, allow, dontAllow] = await lazy.l10n.formatValues([
-    { id: "pageportal-confirm-title" },
-    { id, args },
-    { id: "pageportal-confirm-allow" },
-    { id: "pageportal-confirm-dont-allow" },
-  ]);
+  const reasonId = request.confirm && CONFIRM_REASONS[request.confirm.reason];
+  const [title, action, allow, dontAllow, reason] =
+    await lazy.l10n.formatValues([
+      { id: "pageportal-confirm-title" },
+      { id, args },
+      { id: "pageportal-confirm-allow" },
+      { id: "pageportal-confirm-dont-allow" },
+      ...(reasonId ? [{ id: reasonId }] : []),
+    ]);
+  const message = reason ? `${action}\n\n${reason}` : action;
   const { prompt } = Services;
   const result = await prompt.asyncConfirmEx(
     browsingContext,
@@ -183,8 +253,17 @@ export const PagePortalGate = {
     if (request.verb == "act" && request.target?.isFileInput) {
       return "deny";
     }
+    if (request.confirm) {
+      const { id, args } = callerConfirmation(request, url);
+      if (!(await confirm(request, id, args))) {
+        return "deny";
+      }
+      if (id == "pageportal-confirm-password") {
+        confirmedPasswordActs.set(request.action, url.host);
+      }
+    }
     if (isLoopback(url.href)) {
-      return "allow";
+      return stopped ? "deny" : "allow";
     }
 
     const needsGrant =

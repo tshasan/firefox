@@ -177,7 +177,11 @@ export async function executeToolByName(
       result = await toolFns.findInAgentTab(toolParams, conversation);
       break;
     case ACT_IN_AGENT_TAB:
-      result = await toolFns.actInAgentTab(toolParams, conversation);
+      result = await toolFns.actInAgentTab(
+        toolParams,
+        conversation,
+        browsingContext
+      );
       break;
     case CLOSE_AGENT_TAB:
       result = await toolFns.closeAgentTab(toolParams, conversation);

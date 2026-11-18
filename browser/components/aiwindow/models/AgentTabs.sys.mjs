@@ -20,6 +20,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PagePortal: "moz-src:///toolkit/components/pageportal/PagePortal.sys.mjs",
   PagePortalError:
     "moz-src:///toolkit/components/pageportal/PagePortal.sys.mjs",
+  PagePortalGate:
+    "moz-src:///toolkit/components/pageportal/PagePortalGate.sys.mjs",
 });
 
 // Page text sent with a newly loaded page. The element lines are already
@@ -308,34 +310,87 @@ export async function findInAgentTab(
 }
 
 /**
+ * Asks the user to confirm an act in a prompt naming it, its target as the
+ * model last saw it, the site and any typed value.
+ *
+ * @param {string} sessionId
+ * @param {ActAction} action - Handed to PagePortal.act unchanged afterwards,
+ *   so the Gate knows a password fill was already confirmed.
+ * @param {ChatConversation} conversation
+ * @param {BrowsingContext} [browsingContext] - The chat's, so the prompt shows
+ *   in the window the user is chatting in.
+ * @returns {Promise<boolean>}
+ */
+async function userConfirms(sessionId, action, conversation, browsingContext) {
+  const info = (await lazy.PagePortal.list()).find(
+    session => session.sessionId === sessionId
+  );
+  if (!info) {
+    throw new lazy.PagePortalError(
+      "no-such-session",
+      `No session ${sessionId}.`
+    );
+  }
+  const ref = "ref" in action ? action.ref : undefined;
+  const element = ref
+    ? (sessionsOf(conversation)
+        .get(sessionId)
+        ?.elements.find(e => e.ref === ref) ?? { role: "element", name: ref })
+    : undefined;
+  const verdict = await lazy.PagePortalGate.check({
+    verb: "act",
+    sessionId,
+    url: info.url,
+    identity: info.identity,
+    action,
+    confirm: {
+      reason: "private-untrusted",
+      element: element && {
+        role: element.role,
+        name: element.name || ref,
+        inputType: element.inputType,
+      },
+      window: browsingContext?.topChromeWindow,
+    },
+  });
+  return verdict === "allow";
+}
+
+/**
  * Tool entrypoint for act_in_agent_tab.
  *
  * @param {object} params
  * @param {string} params.session_id
  * @param {ChatConversation} conversation
+ * @param {BrowsingContext} [browsingContext] - The chat's, so a confirmation
+ *   shows in the window the user is chatting in.
  * @returns {Promise<string>}
  */
-export async function actInAgentTab(params, conversation) {
+export async function actInAgentTab(params, conversation, browsingContext) {
   const sessionId = params.session_id;
   const unknown = unknownSession(conversation, sessionId);
   if (unknown) {
     return unknown;
-  }
-  // Every act is a channel to the page: a typed value, a chosen link, even a
-  // scroll position is observable by the site. So, as for headless fetches,
-  // a conversation holding both private data and untrusted input cannot act.
-  const { privateData, untrustedInput } = conversation.securityProperties;
-  if (privateData && untrustedInput) {
-    return errorLine(
-      "blocked",
-      "Acting on pages is not allowed because of untrusted and private content in the conversation."
-    );
   }
   const action = toActAction(params);
   if (typeof action === "string") {
     return errorLine("invalid-argument", action);
   }
   return reportingErrors(async () => {
+    // Every act is a channel to the page: a typed value, a chosen link, even a
+    // scroll position is observable by the site. So when the conversation
+    // holds both private data and untrusted input, a page may have told the
+    // model to leak that data, and the user confirms each act.
+    const { privateData, untrustedInput } = conversation.securityProperties;
+    if (
+      privateData &&
+      untrustedInput &&
+      !(await userConfirms(sessionId, action, conversation, browsingContext))
+    ) {
+      return lazy.PagePortalGate.stopped
+        ? errorLine("stopped", "Pageportal was stopped by the user.")
+        : errorLine("denied", `The user denied ${action.action}.`);
+    }
     const result = await lazy.PagePortal.act(sessionId, action);
     if (!result.ok) {
       return errorLine(result.error, result.message);

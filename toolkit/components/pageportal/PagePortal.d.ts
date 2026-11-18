@@ -114,6 +114,21 @@ export type GateRequest = {
   target?: GateTarget;
   /** The session's tab, so a confirmation can be modal on it. */
   browsingContext?: BrowsingContext;
+  /** Set on an act to have the user confirm it even where the policy would allow it. */
+  confirm?: GateConfirm;
+};
+
+/**
+ * A caller's request that the user confirm an act. Refusals and allowals are
+ * never remembered.
+ */
+export type GateConfirm = {
+  /** "private-untrusted": the agent read web content in a conversation that holds the user's private data, so a page may have told it to leak that data through the act. */
+  reason: "private-untrusted";
+  /** The target as the agent last saw it, so the prompt can name it. */
+  element?: { role: string; name: string; inputType?: string };
+  /** The browser window the prompt is modal on, the one the user chats in. Defaults to the most recent browser window. */
+  window?: Window;
 };
 
 export type WaitResult = {

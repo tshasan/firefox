@@ -203,6 +203,45 @@ function readPage(tab, selector, property) {
 }
 
 /**
+ * Counts every prompt that opens until the returned `stop` is called.
+ *
+ * @returns {{ count: number, stop: Function }}
+ */
+function countPrompts() {
+  const counter = { count: 0 };
+  const observer = () => counter.count++;
+  Services.obs.addObserver(observer, "common-dialog-loaded");
+  counter.stop = () =>
+    Services.obs.removeObserver(observer, "common-dialog-loaded");
+  return counter;
+}
+
+/**
+ * Has the model call act_in_agent_tab, and answers the confirmation Firefox
+ * shows over the Smart Window the way the user would.
+ *
+ * @param {Window} win
+ * @param {MockEngineManager} mockEngineManager
+ * @param {object} toolParams
+ * @param {boolean} allow
+ * @returns {Promise<{ result: string, message: string, respond: Function }>}
+ */
+async function actWithConfirmation(win, mockEngineManager, toolParams, allow) {
+  const prompt = PromptTestUtils.waitForPrompt(win, {
+    modalType: Services.prompt.MODAL_TYPE_WINDOW,
+    promptType: "confirmEx",
+  });
+  const acted = callTool(mockEngineManager, "act_in_agent_tab", toolParams);
+  const dialog = await prompt;
+  // Fluent isolates each argument with bidi marks.
+  const message = dialog.ui.infoBody.textContent.replace(/[⁨⁩]/g, "");
+  await PromptTestUtils.handlePrompt(dialog, {
+    buttonNumClick: allow ? 0 : 1,
+  });
+  return { ...(await acted), message };
+}
+
+/**
  * Expands the action log as the user would and returns its rows' text.
  *
  * @param {MozBrowser} sidebarBrowser
@@ -368,6 +407,7 @@ add_task(async function test_fill_and_click_reports_what_changed() {
   const sessionId = sessionIn(opened.result);
   const [tab] = agentTabs(win);
 
+  const prompts = countPrompts();
   const filled = await callTool(mockEngineManager, "act_in_agent_tab", {
     session_id: sessionId,
     action: "fill",
@@ -405,6 +445,12 @@ add_task(async function test_fill_and_click_reports_what_changed() {
     clicked.result,
     `clicked ${subscribe}\n\nnew text:\nThanks, me@example.org is subscribed.`,
     "The next model turn receives the outcome and only the text that changed."
+  );
+  prompts.stop();
+  Assert.equal(
+    prompts.count,
+    0,
+    "A conversation without private data acts without asking the user."
   );
 
   const closed = await callTool(mockEngineManager, "close_agent_tab", {
@@ -477,7 +523,7 @@ add_task(async function test_refused_password_fill_reaches_the_model() {
   await cleanup();
 });
 
-add_task(async function test_private_and_untrusted_conversation_cannot_act() {
+add_task(async function test_private_and_untrusted_conversation_asks_to_act() {
   const { win, sidebarBrowser, mockEngineManager, cleanup } = await setup();
   const conversation = await submit({
     win,
@@ -501,22 +547,61 @@ add_task(async function test_private_and_untrusted_conversation_cannot_act() {
     "The agent tab's text makes it untrusted."
   );
   const [tab] = agentTabs(win);
-
-  const filled = await callTool(mockEngineManager, "act_in_agent_tab", {
+  const fill = {
     session_id: sessionIn(opened.result),
     action: "fill",
     ref: refIn(opened.result, 'textbox "Email"'),
     value: "me@example.org",
-  });
+  };
+
+  // The prompt must show over the Smart Window the user chats in, even when
+  // another window was focused more recently and the agent tab is not
+  // selected.
+  const otherWindow = await BrowserTestUtils.openNewBrowserWindow();
+  await SimpleTest.promiseFocus(otherWindow);
+  Assert.notEqual(
+    win.gBrowser.selectedTab,
+    tab,
+    "The agent tab is in the background."
+  );
+
+  const refused = await actWithConfirmation(
+    win,
+    mockEngineManager,
+    fill,
+    false
+  );
+  Assert.stringContains(
+    refused.message,
+    "An AI agent wants to type “me@example.org” into the textbox “Email” on example.com.",
+    "The prompt names the value that would leave, the element and the site."
+  );
+  Assert.stringContains(
+    refused.message,
+    "your private data",
+    "The prompt tells the user why it asks."
+  );
   Assert.equal(
-    filled.result,
-    "error blocked: Acting on pages is not allowed because of untrusted and private content in the conversation. (do not retry; tell the user)",
-    "A conversation holding private data and untrusted input cannot act on a page."
+    refused.result,
+    "error denied: The user denied fill. (the user refused this in Firefox; do not retry it)",
+    "The model learns that the user refused, and not to retry."
   );
   Assert.equal(
     await readPage(tab, "#email", "value"),
     "",
     "Nothing is typed into the page."
+  );
+
+  const allowed = await actWithConfirmation(win, mockEngineManager, fill, true);
+  Assert.equal(
+    await readPage(tab, "#email", "value"),
+    "me@example.org",
+    "Once the user allows it, the model's text is typed into the page."
+  );
+  Assert.stringContains(
+    allowed.result,
+    '"Email" = "me@example.org"',
+    "The next model turn sees the field's new value."
   );
 
   const reopened = await callTool(mockEngineManager, "open_agent_tab", {
@@ -526,9 +611,57 @@ add_task(async function test_private_and_untrusted_conversation_cannot_act() {
   Assert.stringMatches(
     reopened.result,
     /^error blocked: Opening §url_token: \S+§ is not allowed because of untrusted and private content in the conversation\. \(do not retry; tell the user\)$/,
-    "Nor can it load a page the user never opened or mentioned."
+    "It still cannot load a page the user never opened or mentioned."
   );
   Assert.deepEqual(agentTabs(win), [tab], "No second agent tab was opened.");
+
+  BrowserTestUtils.removeTab(tab);
+  await BrowserTestUtils.closeWindow(otherWindow);
+  await cleanup();
+});
+
+add_task(async function test_private_and_untrusted_password_fill_asks_once() {
+  const { win, sidebarBrowser, mockEngineManager, cleanup } = await setup();
+  await submit({
+    win,
+    sidebarBrowser,
+    mockEngineManager,
+    message: "Sign in to the shoe shop.",
+    withPageContext: true,
+  });
+  const opened = await callTool(mockEngineManager, "open_agent_tab", {
+    url: LOGIN_URL,
+  });
+  const [tab] = agentTabs(win);
+
+  const prompts = countPrompts();
+  const { message } = await actWithConfirmation(
+    win,
+    mockEngineManager,
+    {
+      session_id: sessionIn(opened.result),
+      action: "fill",
+      ref: refIn(opened.result, 'textbox (password) "Password"'),
+      value: "hunter2",
+    },
+    true
+  );
+  prompts.stop();
+  Assert.stringContains(
+    message,
+    "An AI agent wants to type into a password field on example.com.",
+    "The prompt names the password field and the site."
+  );
+  Assert.ok(
+    !message.includes("hunter2"),
+    "The prompt does not show the password."
+  );
+  Assert.equal(
+    await readPage(tab, "#password", "value"),
+    "hunter2",
+    "Once the user allows it, the password is typed."
+  );
+  Assert.equal(prompts.count, 1, "The user is asked once, not twice.");
 
   BrowserTestUtils.removeTab(tab);
   await cleanup();

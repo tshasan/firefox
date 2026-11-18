@@ -251,3 +251,117 @@ add_task(async function test_cross_origin_form_submission_asks() {
     Assert.equal(prompts.count, 0, "Neither asked the user");
   });
 });
+
+/**
+ * @param {string} url
+ * @param {object} action
+ * @param {object} [element]
+ */
+function callerConfirmRequest(url, action, element) {
+  return {
+    verb: "act",
+    sessionId: "s1",
+    url,
+    identity: "isolated",
+    action,
+    confirm: { reason: "private-untrusted", element, window },
+  };
+}
+
+add_task(async function test_caller_confirmation_asks_every_time() {
+  const url = "https://sub2.test1.example.com/";
+  const fill = { action: "fill", ref: "e3", value: "me@example.org" };
+  const request = callerConfirmRequest(url, fill, {
+    role: "textbox",
+    name: "Email",
+  });
+
+  let [result, message] = await Promise.all([
+    PagePortalGate.check(request),
+    answerWindowPrompt(window, false),
+  ]);
+  message = message.replace(/[⁨⁩]/g, "");
+  Assert.equal(result, "deny", "Refusing the confirmation denies the act");
+  Assert.stringContains(
+    message,
+    "An AI agent wants to type “me@example.org” into the textbox “Email” on sub2.test1.example.com.",
+    "The prompt names the value, the element and the site"
+  );
+  Assert.stringContains(message, "private data", "The prompt gives the reason");
+
+  [result] = await Promise.all([
+    PagePortalGate.check(request),
+    answerWindowPrompt(window, true),
+  ]);
+  Assert.equal(result, "allow", "The refusal was not remembered");
+
+  [result] = await Promise.all([
+    PagePortalGate.check(request),
+    answerWindowPrompt(window, false),
+  ]);
+  Assert.equal(result, "deny", "Nor was the allowal");
+});
+
+add_task(async function test_caller_confirmation_on_loopback_asks() {
+  const [result, message] = await Promise.all([
+    PagePortalGate.check(
+      callerConfirmRequest("http://localhost:3000/", {
+        action: "press",
+        key: "Enter",
+      })
+    ),
+    answerWindowPrompt(window, false),
+  ]);
+  Assert.equal(result, "deny", "Loopback does not skip the confirmation");
+  Assert.stringContains(
+    message.replace(/[⁨⁩]/g, ""),
+    "An AI agent wants to press Enter on localhost:3000.",
+    "The prompt names the key and the site"
+  );
+});
+
+add_task(
+  async function test_caller_confirmed_password_fill_is_not_asked_again() {
+    const url = "https://sub2.test2.example.com/login";
+    const password = makeTarget({
+      tag: "input",
+      type: "password",
+      isPassword: true,
+    });
+    const fill = { action: "fill", ref: "e4", value: "hunter2" };
+    await BrowserTestUtils.withNewTab(url, async browser => {
+      const [result, message] = await Promise.all([
+        PagePortalGate.check(
+          callerConfirmRequest(url, fill, {
+            role: "textbox",
+            name: "Password",
+            inputType: "password",
+          })
+        ),
+        answerWindowPrompt(window, true),
+      ]);
+      Assert.equal(result, "allow", "The password fill is confirmed");
+      Assert.stringContains(message, "password", "The prompt names passwords");
+      Assert.ok(!message.includes("hunter2"), "It does not show the password");
+
+      const prompts = countPrompts();
+      Assert.equal(
+        await PagePortalGate.check(
+          actRequest(browser, url, "isolated", password, fill)
+        ),
+        "allow",
+        "The act's own check allows the confirmed fill"
+      );
+      prompts.stop();
+      Assert.equal(prompts.count, 0, "Without asking a second time");
+
+      const [again] = await Promise.all([
+        PagePortalGate.check(
+          actRequest(browser, url, "isolated", password, fill)
+        ),
+        answerTabPrompt(browser, false),
+      ]);
+      Assert.equal(again, "deny", "The confirmation covered that one act only");
+    });
+  }
+);
