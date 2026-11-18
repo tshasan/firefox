@@ -10,6 +10,7 @@ FINAL_TARGET_FILES.actors += [
 ]
 
 MOZ_SRC_FILES += [
+    "PagePortal.sys.mjs",
     "PagePortalGate.sys.mjs",
     "PagePortalRefs.sys.mjs",
     "PagePortalSession.sys.mjs",
