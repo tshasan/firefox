@@ -21,6 +21,9 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///toolkit/components/pageportal/PagePortalSession.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  // Above 0, agent tabs open selected and each action waits this long first,
+  // so a person can watch the agent work.
+  watchDelayMs: { pref: "browser.pageportal.watchDelayMs", default: 0 },
 });
 
 const DEFAULT_TIMEOUT_MS = 15000;
@@ -428,6 +431,9 @@ export const PagePortal = {
       skipAnimation: true,
       tabGroup: agentGroupIn(win),
     });
+    if (lazy.watchDelayMs > 0) {
+      win.gBrowser.selectedTab = tab;
+    }
     if (!tab.group && canGroupTabs(win)) {
       agentGroups.set(
         win,
@@ -617,6 +623,9 @@ export const PagePortal = {
       };
     }
 
+    if (lazy.watchDelayMs > 0) {
+      await new Promise(resolve => lazy.setTimeout(resolve, lazy.watchDelayMs));
+    }
     session.loadId++;
     const deadline = ChromeUtils.now() + DEFAULT_TIMEOUT_MS;
     const replaced = () =>

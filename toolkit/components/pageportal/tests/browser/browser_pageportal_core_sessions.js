@@ -142,3 +142,28 @@ add_task(async function test_disabled() {
   is(gBrowser.tabs.length, tabCount, "No tab was opened");
   await SpecialPowers.popPrefEnv();
 });
+
+add_task(async function test_watch_mode_selects_the_tab_and_paces_acts() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.pageportal.watchDelayMs", 300]],
+  });
+  const { sessionId } = await PagePortal.open({ url: CLICK_URL });
+  const tab = await tabForSession(sessionId);
+  is(gBrowser.selectedTab, tab, "Watch mode selects the agent's tab");
+
+  const { elements } = await PagePortal.snapshot(sessionId);
+  const start = ChromeUtils.now();
+  const result = await PagePortal.act(sessionId, {
+    action: "click",
+    ref: elements.find(e => e.role === "button").ref,
+  });
+  ok(result.ok, "The act succeeds");
+  Assert.greaterOrEqual(
+    ChromeUtils.now() - start,
+    300,
+    "The act waits for the watch delay first"
+  );
+
+  await PagePortal.close(sessionId);
+  await SpecialPowers.popPrefEnv();
+});
