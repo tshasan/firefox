@@ -104,6 +104,8 @@ export type GateRequest = {
   identity: Identity;
   action?: ActAction;
   target?: GateTarget;
+  /** The session's tab, so a confirmation can be modal on it. */
+  browsingContext?: BrowsingContext;
 };
 
 export type WaitResult = {

@@ -1,0 +1,8 @@
+[DEFAULT]
+support-files = ["head.js"]
+
+["browser_pageportal_gate_confirm.js"]
+
+["browser_pageportal_gate_policy.js"]
+
+["browser_pageportal_gate_stop.js"]
