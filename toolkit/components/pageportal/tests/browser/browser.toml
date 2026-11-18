@@ -1,0 +1,8 @@
+[DEFAULT]
+support-files = [
+  "head.js",
+]
+
+["browser_pageportal_snapshot.js"]
+
+["browser_pageportal_snapshot_viewport.js"]
