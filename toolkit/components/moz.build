@@ -60,6 +60,7 @@ DIRS += [
     "mozintl",
     "mozprotocol",
     "pageextractor",
+    "pageportal",
     "parentalcontrols",
     "passwordmgr",
     "pdfjs",

@@ -1,0 +1,118 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * "tab" is a real tab the user can see; "hidden" is a windowless browser and
+ * only supports one-shot reads.
+ */
+export type Surface = "tab" | "hidden";
+
+/**
+ * "user" carries the user's cookies and logins; "isolated" carries none.
+ */
+export type Identity = "user" | "isolated";
+
+export type SessionId = string;
+
+export type SessionInfo = {
+  sessionId: SessionId;
+  url: string;
+  title: string;
+  surface: Surface;
+  identity: Identity;
+};
+
+export type OpenOptions = {
+  url: string;
+  surface?: Surface;
+  identity?: Identity;
+};
+
+export type ReadResult = {
+  url: string;
+  title: string;
+  text: string;
+};
+
+/**
+ * An element an agent can act on. `ref` stays valid for as long as the element
+ * stays in the same document.
+ */
+export type InteractiveElement = {
+  ref: string;
+  role: string;
+  name: string;
+  value?: string;
+  checked?: boolean;
+  disabled?: boolean;
+  href?: string;
+};
+
+export type SnapshotOptions = Partial<{
+  /** Truncate the page text to about this many characters. */
+  maxTextLength: number;
+  /** Only report text and elements inside the viewport. */
+  justViewport: boolean;
+}>;
+
+export type Snapshot = {
+  url: string;
+  title: string;
+  text: string;
+  elements: InteractiveElement[];
+  /** `text` followed by `elements`, one per line as `[ref] role "name"`. */
+  markdown: string;
+};
+
+export type ActAction =
+  | { action: "click"; ref: string }
+  | { action: "fill"; ref: string; value: string }
+  | { action: "select"; ref: string; value: string }
+  | { action: "check"; ref: string; checked: boolean }
+  | { action: "press"; key: string; ref?: string }
+  | { action: "scroll"; ref?: string; direction?: "up" | "down" };
+
+export type ActError =
+  | "stale-ref"
+  | "not-interactable"
+  | "denied"
+  | "unsupported"
+  | "stopped";
+
+export type ActResult =
+  | { ok: true; navigated: boolean }
+  | { ok: false; error: ActError; message: string };
+
+/**
+ * What the Gate needs to know about an action's target, gathered in content
+ * before the action runs.
+ */
+export type GateTarget = {
+  tag: string;
+  type: string | null;
+  autocomplete: string | null;
+  isPassword: boolean;
+  isFileInput: boolean;
+  formAction: string | null;
+};
+
+export type GateRequest = {
+  verb: "open" | "navigate" | "read" | "snapshot" | "act" | "screenshot";
+  sessionId: SessionId | null;
+  url: string;
+  identity: Identity;
+  action?: ActAction;
+  target?: GateTarget;
+};
+
+export type WaitResult = {
+  status: "ready" | "timed-out" | "superseded" | "hidden";
+};
+
+export type ScreenshotResult = {
+  /** Base64 PNG without a data: prefix. */
+  data: string;
+  width: number;
+  height: number;
+};
