@@ -20,6 +20,9 @@ const lazy = XPCOMUtils.declareLazy({
 const DEFAULT_MAX_ELEMENTS = 150;
 const MAX_NAME_LENGTH = 80;
 const MAX_VALUE_LENGTH = 200;
+const MAX_CONTEXT_LENGTH = 50;
+// Stops reading a container's text well past what the context can hold.
+const MAX_CONTEXT_SCAN_LENGTH = 500;
 const WHITESPACE_REGEX = /\s+/g;
 
 const INTERACTIVE_ROLES = new Set([
@@ -65,6 +68,33 @@ const INPUT_ROLES = {
   search: "searchbox",
 };
 
+/**
+ * Ancestors whose label or text tells apart elements that share a name, like
+ * the "Add to cart" button of each product.
+ */
+const CONTEXT_CONTAINERS = [
+  "li",
+  "tr",
+  "article",
+  "section",
+  "form",
+  "fieldset",
+  "dialog",
+  "[role=listitem]",
+  "[role=row]",
+  "[role=article]",
+  "[role=region]",
+  "[role=form]",
+  "[role=group]",
+  "[role=dialog]",
+  "[aria-label]",
+  "[aria-labelledby]",
+].join(", ");
+
+const HEADINGS = "h1, h2, h3, h4, h5, h6, [role=heading]";
+
+const LETTER_REGEX = /\p{L}/u;
+
 const BUTTON_INPUT_TYPES = new Set(["button", "submit", "reset"]);
 
 /**
@@ -95,6 +125,14 @@ const SECRET_AUTOCOMPLETE_TOKENS = new Set([
  * Elements whose text is their options or contents, not part of a label.
  */
 const LABEL_EXCLUDED_ELEMENTS = new Set(["datalist", "select", "textarea"]);
+
+const CONTEXT_EXCLUDED_ELEMENTS = new Set([
+  ...LABEL_EXCLUDED_ELEMENTS,
+  "noscript",
+  "script",
+  "style",
+  "template",
+]);
 
 /**
  * Input types whose value is safe and useful to show. Password is left out on
@@ -258,20 +296,29 @@ function descendantName(element) {
  * @param {Element} element
  * @returns {string}
  */
-function accessibleName(element) {
+function labelledByName(element) {
   const labelledBy = element.getAttribute("aria-labelledby");
+  if (!labelledBy) {
+    return "";
+  }
+  const root = /** @type {Document | ShadowRoot} */ (element.getRootNode());
+  return normalize(
+    labelledBy
+      .split(" ")
+      .map(id => id && root.getElementById(id)?.textContent)
+      .join(" "),
+    MAX_NAME_LENGTH
+  );
+}
+
+/**
+ * @param {Element} element
+ * @returns {string}
+ */
+function accessibleName(element) {
+  const labelledBy = labelledByName(element);
   if (labelledBy) {
-    const root = /** @type {Document | ShadowRoot} */ (element.getRootNode());
-    const name = normalize(
-      labelledBy
-        .split(" ")
-        .map(id => id && root.getElementById(id)?.textContent)
-        .join(" "),
-      MAX_NAME_LENGTH
-    );
-    if (name) {
-      return name;
-    }
+    return labelledBy;
   }
 
   const input = /** @type {HTMLInputElement} */ (element);
@@ -405,19 +452,171 @@ function describe(element, role) {
 }
 
 /**
+ * Text that has a letter in it, so ranks, prices and separators like "|" are
+ * left out, and so are the elements in `skipped`.
+ *
+ * @param {Node} node
+ * @param {Set<Element>} skipped
+ * @returns {string}
+ */
+function contextText(node, skipped) {
+  let text = "";
+  for (const child of node.childNodes) {
+    if (text.length > MAX_CONTEXT_SCAN_LENGTH) {
+      break;
+    }
+    if (child.nodeType === child.TEXT_NODE) {
+      const { data } = /** @type {Text} */ (child);
+      if (LETTER_REGEX.test(data)) {
+        text += ` ${data}`;
+      }
+    } else if (
+      child.nodeType === child.ELEMENT_NODE &&
+      !skipped.has(/** @type {Element} */ (child)) &&
+      !CONTEXT_EXCLUDED_ELEMENTS.has(child.localName)
+    ) {
+      text += contextText(child, skipped);
+    }
+  }
+  return text;
+}
+
+/**
+ * @param {string | null | undefined} text
+ */
+function shortContext(text) {
+  return truncate(normalize(text, MAX_CONTEXT_SCAN_LENGTH), MAX_CONTEXT_LENGTH);
+}
+
+/**
+ * The container's label, else its first heading, else for a table row its
+ * first cell with text, else its text.
+ *
+ * @param {Element} container
+ * @param {Element} element
+ * @param {Set<Element>} skipped Elements whose text is left out, the ones that
+ *   share a name with another element.
+ * @returns {string}
+ */
+function containerContext(container, element, skipped) {
+  const label = shortContext(
+    labelledByName(container) ||
+      container.getAttribute("aria-label") ||
+      (container.localName === "fieldset"
+        ? container.querySelector(":scope > legend")?.textContent
+        : null)
+  );
+  if (label) {
+    return label;
+  }
+  const heading = container.querySelector(HEADINGS);
+  if (heading && !heading.contains(element)) {
+    const text = shortContext(contextText(heading, skipped));
+    if (text) {
+      return text;
+    }
+  }
+  if (
+    container.localName === "tr" ||
+    container.getAttribute("role") === "row"
+  ) {
+    for (const cell of container.children) {
+      if (!cell.contains(element)) {
+        const text = shortContext(contextText(cell, skipped));
+        if (text) {
+          return text;
+        }
+      }
+    }
+  }
+  return shortContext(contextText(container, skipped));
+}
+
+/**
+ * Gives elements that share a role and name the context of their nearest
+ * container, so the model can tell them apart. If the containers' contexts
+ * are the same, tries once more one container up, then gives up.
+ *
+ * @param {Element[]} elements
+ * @param {InteractiveElement[]} described In the same order as `elements`.
+ */
+function addContexts(elements, described) {
+  /** @type {Map<string, number[]>} */
+  const groups = new Map();
+  described.forEach(({ role, name }, index) => {
+    const key = `${role} ${name}`;
+    const group = groups.get(key);
+    if (group) {
+      group.push(index);
+    } else {
+      groups.set(key, [index]);
+    }
+  });
+  const duplicates = [...groups.values()].filter(group => group.length > 1);
+  const skipped = new Set(duplicates.flat().map(index => elements[index]));
+
+  for (const group of duplicates) {
+    let pending = group.map(index => ({
+      element: elements[index],
+      described: described[index],
+      /** @type {Element | null | undefined} */
+      container: elements[index],
+      context: "",
+    }));
+    /** @type {Set<string>} */
+    const assigned = new Set();
+    for (let level = 0; level < 2 && pending.length; level++) {
+      /** @type {Map<string, number>} */
+      const counts = new Map();
+      for (const entry of pending) {
+        entry.container =
+          entry.container?.parentElement?.closest(CONTEXT_CONTAINERS);
+        entry.context = entry.container
+          ? containerContext(entry.container, entry.element, skipped)
+          : "";
+        counts.set(entry.context, (counts.get(entry.context) ?? 0) + 1);
+      }
+      for (const entry of pending) {
+        if (
+          entry.context &&
+          counts.get(entry.context) === 1 &&
+          !assigned.has(entry.context)
+        ) {
+          entry.described.context = entry.context;
+          assigned.add(entry.context);
+        }
+      }
+      pending = pending.filter(entry => !entry.described.context);
+    }
+  }
+}
+
+/**
  * Leaves out `href`: links are clicked by ref, and long ad and tracking URLs
  * would dominate the snapshot's size.
  *
  * @param {InteractiveElement} element
  * @returns {string}
  */
-function elementLine({ ref, role, inputType, name, value, checked, disabled }) {
+function elementLine({
+  ref,
+  role,
+  inputType,
+  name,
+  context,
+  value,
+  checked,
+  disabled,
+}) {
   let line = `[${ref}] ${role}`;
   if (inputType) {
     line += ` (${inputType})`;
   }
   if (name) {
     line += ` ${JSON.stringify(name)}`;
+  }
+  if (context) {
+    line += ` (${context})`;
   }
   if (value) {
     line += ` = ${JSON.stringify(value)}`;
@@ -534,9 +733,11 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
       }
       found = found.filter(candidate => kept.has(candidate));
     }
-    return {
-      elements: found.map(({ element, role }) => describe(element, role)),
-      omitted,
-    };
+    const elements = found.map(({ element, role }) => describe(element, role));
+    addContexts(
+      found.map(({ element }) => element),
+      elements
+    );
+    return { elements, omitted };
   }
 }
