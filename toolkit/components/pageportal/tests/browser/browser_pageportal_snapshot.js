@@ -281,3 +281,180 @@ add_task(async function test_snapshot_max_text_length() {
 
   await cleanup();
 });
+
+/**
+ * @param {object} snapshot
+ * @param {string[]} lines The element lines, with `$` where each ref goes.
+ * @param {string} message
+ */
+function assertElementLines(snapshot, lines, message) {
+  const refs = snapshot.elements.map(({ ref }) => ref);
+  is(
+    snapshot.markdown,
+    [
+      snapshot.text,
+      lines.map((line, i) => line.replace("$", refs[i])).join("\n"),
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    message
+  );
+}
+
+add_task(async function test_snapshot_context_for_shop_list() {
+  const { html } = MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { tab, cleanup } = await html`
+    <ul>
+      <li>Blue mug <b>$12</b> <button>Add to cart</button></li>
+      <li>Red mug <b>$14</b> <button>Add to cart</button></li>
+    </ul>
+    <button>Checkout</button>
+  `;
+
+  const snapshot = await getSnapshotActor(tab).snapshot();
+  Assert.deepEqual(
+    snapshot.elements.map(({ ref: _ref, ...rest }) => rest),
+    [
+      { role: "button", name: "Add to cart", context: "Blue mug" },
+      { role: "button", name: "Add to cart", context: "Red mug" },
+      { role: "button", name: "Checkout" },
+    ],
+    "Buttons that share a name carry their product, the unique one carries no context."
+  );
+  assertElementLines(
+    snapshot,
+    [
+      `[$] button "Add to cart" (Blue mug)`,
+      `[$] button "Add to cart" (Red mug)`,
+      `[$] button "Checkout"`,
+    ],
+    "The markdown tells the two Add to cart buttons apart."
+  );
+
+  await cleanup();
+});
+
+add_task(async function test_snapshot_context_for_table_rows() {
+  const { html } = MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { tab, cleanup } = await html`
+    <table>
+      <tr>
+        <td>Alice</td>
+        <td>alice@example.com</td>
+        <td><a href="/edit/1">Edit</a></td>
+      </tr>
+      <tr>
+        <td>Bob</td>
+        <td>bob@example.com</td>
+        <td><a href="/edit/2">Edit</a></td>
+      </tr>
+    </table>
+  `;
+
+  assertElementLines(
+    await getSnapshotActor(tab).snapshot(),
+    [`[$] link "Edit" (Alice)`, `[$] link "Edit" (Bob)`],
+    "Each Edit link carries the first cell of its row."
+  );
+
+  await cleanup();
+});
+
+add_task(async function test_snapshot_context_for_hacker_news() {
+  const { html } = MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const story = (id, title, user, comments) => `
+    <tr class="athing">
+      <td><span class="rank">${id}.</span></td>
+      <td>
+        <a href="/vote?id=${id}"
+          ><div title="upvote" style="width: 10px; height: 10px"></div
+        ></a>
+      </td>
+      <td>
+        <span class="titleline"
+          ><a href="/story/${id}">${title}</a>
+          <span>(<a href="/from?site=github.com">github.com</a>)</span></span
+        >
+      </td>
+    </tr>
+    <tr>
+      <td colspan="2"></td>
+      <td>
+        <span>57 points</span> by <a href="/user?id=${user}">${user}</a>
+        <a href="/item?id=${id}">6 hours ago</a> |
+        <a href="/hide?id=${id}">hide</a> |
+        <a href="/item?id=${id}">${comments} comments</a>
+      </td>
+    </tr>
+  `;
+  const { tab, cleanup } = await html`
+    <table>
+      ${story(1, "Unauthenticated remote code execution in Nginx", "alice", 12)}
+      ${story(2, "Show HN: A tiny Lisp in 200 lines", "bob", 3)}
+    </table>
+  `;
+
+  assertElementLines(
+    await getSnapshotActor(tab).snapshot(),
+    [
+      `[$] link "upvote" (Unauthenticated remote code execution in Nginx)`,
+      `[$] link "Unauthenticated remote code execution in Nginx"`,
+      `[$] link "github.com" (Unauthenticated remote code execution in Nginx)`,
+      `[$] link "alice"`,
+      `[$] link "6 hours ago" (57 points by alice 12 comments)`,
+      `[$] link "hide" (57 points by alice 12 comments)`,
+      `[$] link "12 comments"`,
+      `[$] link "upvote" (Show HN: A tiny Lisp in 200 lines)`,
+      `[$] link "Show HN: A tiny Lisp in 200 lines"`,
+      `[$] link "github.com" (Show HN: A tiny Lisp in 200 lines)`,
+      `[$] link "bob"`,
+      `[$] link "6 hours ago" (57 points by bob 3 comments)`,
+      `[$] link "hide" (57 points by bob 3 comments)`,
+      `[$] link "3 comments"`,
+    ],
+    "Repeated links carry their story, unique ones carry nothing."
+  );
+
+  await cleanup();
+});
+
+add_task(async function test_snapshot_context_walks_up_once() {
+  const { html } = MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { tab, cleanup } = await html`
+    <section aria-label="Wishlist">
+      <ul>
+        <li>Mug <button>Move</button></li>
+      </ul>
+    </section>
+    <section aria-label="Saved">
+      <ul>
+        <li>Mug <button>Move</button></li>
+      </ul>
+    </section>
+    <section>
+      <h2>Cart</h2>
+      <ul>
+        <li>Mug <button>Remove</button></li>
+        <li>Mug <button>Remove</button></li>
+      </ul>
+    </section>
+  `;
+
+  const snapshot = await getSnapshotActor(tab).snapshot();
+  assertElementLines(
+    snapshot,
+    [
+      `[$] button "Move" (Wishlist)`,
+      `[$] button "Move" (Saved)`,
+      `[$] button "Remove"`,
+      `[$] button "Remove"`,
+    ],
+    "Identical items fall back to their section, and identical sections leave no context."
+  );
+  ok(
+    !snapshot.elements.slice(2).some(element => "context" in element),
+    "Duplicates whose containers are identical have no context property."
+  );
+
+  await cleanup();
+});

@@ -45,6 +45,8 @@ export type InteractiveElement = {
   /** Set for inputs that are not plain text, e.g. "date", "file", "password". */
   inputType?: string;
   name: string;
+  /** Set when another element has the same role and name: a few words from the nearest container that tell them apart, e.g. the product of an "Add to cart" button. */
+  context?: string;
   value?: string;
   checked?: boolean;
   disabled?: boolean;
