@@ -13,9 +13,12 @@ const client = new BidiClient();
 const server = new McpServer({ name: "pageportal", version: "0.1.0" });
 registerTools(server, pageportal(client));
 
-process.stdin.on("close", () => {
-  client.close();
+async function shutdown() {
+  await client.close();
   process.exit(0);
-});
+}
+process.stdin.on("close", shutdown);
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
 
 await server.connect(new StdioServerTransport());

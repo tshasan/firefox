@@ -106,6 +106,7 @@ export class BidiClient {
   #connecting = null;
   #nextId = 1;
   #pending = new Map();
+  #sessionURL = null;
 
   /**
    * @param {() => Promise<string[]>} [discover]
@@ -115,6 +116,18 @@ export class BidiClient {
   }
 
   async #connect() {
+    // Firefox keeps a BiDi session after its socket drops and allows only one,
+    // so rejoin it rather than asking for a new one.
+    if (this.#sessionURL) {
+      try {
+        const ws = await openSocket(this.#sessionURL);
+        this.#attach(ws);
+        this.#ws = ws;
+        return;
+      } catch {
+        this.#sessionURL = null;
+      }
+    }
     const urls = await this.#discover();
     for (const url of urls) {
       let ws;
@@ -126,7 +139,10 @@ export class BidiClient {
       this.#attach(ws);
       try {
         // session.new waits for the user to answer Firefox's connection prompt.
-        await this.#request(ws, "session.new", { capabilities: {} });
+        const { sessionId } = await this.#request(ws, "session.new", {
+          capabilities: {},
+        });
+        this.#sessionURL = `${url}/${sessionId}`;
       } catch (e) {
         ws.close();
         throw e;
@@ -207,7 +223,19 @@ export class BidiClient {
     return this.#request(this.#ws, method, params);
   }
 
-  close() {
-    this.#ws?.close();
+  /**
+   * Ends the BiDi session so the next client isn't refused by Firefox's
+   * one-session limit.
+   */
+  async close() {
+    const ws = this.#ws;
+    if (ws?.readyState === WebSocket.OPEN) {
+      await Promise.race([
+        this.#request(ws, "session.end", {}).catch(() => {}),
+        new Promise(resolve => setTimeout(resolve, 1000)),
+      ]);
+    }
+    this.#sessionURL = null;
+    ws?.close();
   }
 }
