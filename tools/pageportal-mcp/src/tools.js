@@ -66,10 +66,21 @@ function sessionLine(s) {
   return `${s.sessionId} ${s.surface} ${s.identity} ${s.url} "${s.title}"`;
 }
 
+// Matches the element lines of the snapshot markdown Firefox produces, so find
+// results read the same as browser_snapshot.
 function elementLine(e) {
-  let line = `[${e.ref}] ${e.role} "${e.name}"`;
-  if (e.value !== undefined && e.value !== "") {
-    line += ` = "${e.value}"`;
+  let line = `[${e.ref}] ${e.role}`;
+  if (e.inputType) {
+    line += ` (${e.inputType})`;
+  }
+  if (e.name) {
+    line += ` ${JSON.stringify(e.name)}`;
+  }
+  if (e.context) {
+    line += ` (${e.context})`;
+  }
+  if (e.value) {
+    line += ` = ${JSON.stringify(e.value)}`;
   }
   if (e.checked) {
     line += " (checked)";
