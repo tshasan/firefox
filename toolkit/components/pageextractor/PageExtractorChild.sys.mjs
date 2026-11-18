@@ -78,7 +78,8 @@ export class PageExtractorChild extends JSWindowActorChild {
         return this.waitForPageReady(
           data?.traceId,
           data?.refreshWithinMs,
-          data?.settleDelayMs
+          data?.settleDelayMs,
+          data?.hiddenIsReady
         );
       case "PageExtractorParent:GetPageMetadata":
         return this.#getPageMetadata(data?.traceId);
@@ -95,10 +96,19 @@ export class PageExtractorChild extends JSWindowActorChild {
    * @param {number} [refreshWithinMs] - A refresh only counts as a pending
    *   navigation when it fires within this many milliseconds.
    * @param {number} [settleDelayMs] - Extra wait after the page is ready.
+   * @param {boolean} [hiddenIsReady] - Lets a hidden document count as ready,
+   *   so getText doesn't wait again, and waits for the content process to go
+   *   idle instead of for the page's idle callback, which background tabs only
+   *   run about once a second.
    * @returns {Promise<{hasPendingNavigation: boolean}>} hasPendingNavigation
    *   is true when the document is about to be replaced by a refresh.
    */
-  async waitForPageReady(traceId, refreshWithinMs = Infinity, settleDelayMs) {
+  async waitForPageReady(
+    traceId,
+    refreshWithinMs = Infinity,
+    settleDelayMs,
+    hiddenIsReady = false
+  ) {
     const doc = this.document;
     const win = doc.documentGlobal;
     return this.#trace(lazy.Phase.waitForReady, { traceId }, async event => {
@@ -111,9 +121,12 @@ export class PageExtractorChild extends JSWindowActorChild {
       }
 
       await new Promise(resolve => {
-        win.requestIdleCallback(resolve, {
-          timeout: MAX_REQUEST_IDLE_CALLBACK_DELAY_MS,
-        });
+        const options = { timeout: MAX_REQUEST_IDLE_CALLBACK_DELAY_MS };
+        if (hiddenIsReady && doc.hidden) {
+          ChromeUtils.idleDispatch(resolve, options);
+        } else {
+          win.requestIdleCallback(resolve, options);
+        }
       });
 
       if (settleDelayMs) {
@@ -126,6 +139,8 @@ export class PageExtractorChild extends JSWindowActorChild {
         await new Promise(resolve => {
           win.requestAnimationFrame(() => win.requestAnimationFrame(resolve));
         });
+        this.#isPageReady = true;
+      } else if (hiddenIsReady) {
         this.#isPageReady = true;
       }
 

@@ -38,15 +38,23 @@ export class PageExtractorParent extends JSWindowActorParent {
    * @param {number} [refreshWithinMs] - A refresh only counts as a pending
    *   navigation when it fires within this many milliseconds.
    * @param {number} [settleDelayMs] - Extra wait after the page is ready.
+   * @param {boolean} [hiddenIsReady] - Lets a hidden document count as ready
+   *   without waiting for the idle callback background tabs throttle.
    * @returns {Promise<{hasPendingNavigation: boolean}>}
    */
-  async waitForPageReady(traceId, refreshWithinMs, settleDelayMs) {
+  async waitForPageReady(
+    traceId,
+    refreshWithinMs,
+    settleDelayMs,
+    hiddenIsReady
+  ) {
     return this.#trace(lazy.Phase.waitForReady, { traceId }, async event => {
       try {
         return await this.sendQuery("PageExtractorParent:WaitForPageReady", {
           traceId: event.traceId,
           refreshWithinMs,
           settleDelayMs,
+          hiddenIsReady,
         });
       } catch (error) {
         // The document was replaced or its browser torn down before it was

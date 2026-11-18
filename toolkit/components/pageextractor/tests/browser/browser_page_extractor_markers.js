@@ -797,6 +797,59 @@ add_task(async function test_page_extractor_repeats_wait_while_still_hidden() {
 });
 
 /**
+ * With hiddenIsReady, Pageportal's background tabs count as ready once
+ * waited on, so a later getText() doesn't wait for the idle callback that
+ * background tabs throttle.
+ */
+add_task(async function test_page_extractor_hidden_is_ready_is_memoized() {
+  const { html } = MLTestUtils.serveHTML();
+  const { url, cleanup: cleanupServer } = html`
+    <!DOCTYPE html>
+    <body>
+      Backgrounded content
+    </body>
+  `;
+
+  const backgroundTab = await BrowserTestUtils.addTab(gBrowser, url, {
+    inBackground: true,
+  });
+  await BrowserTestUtils.browserLoaded(backgroundTab.linkedBrowser);
+  const extractor =
+    backgroundTab.linkedBrowser.browsingContext.currentWindowGlobal.getActor(
+      "PageExtractor"
+    );
+
+  await ProfilerTestUtils.startProfilerForMarkerTests();
+  let profile;
+  let extraction;
+  try {
+    await extractor.waitForPageReady(undefined, undefined, undefined, true);
+    extraction = await extractor.getText();
+    profile = await ProfilerTestUtils.stopNowAndGetProfile();
+  } finally {
+    if (Services.profiler.IsActive()) {
+      await Services.profiler.StopProfiler();
+    }
+    BrowserTestUtils.removeTab(backgroundTab);
+    await cleanupServer();
+  }
+
+  is(extraction.text, "Backgrounded content", "getText read the page");
+  const waitMarkers = ProfilerTestUtils.getPayloadsOfTypeFromAllThreads(
+    profile,
+    "PageExtractor"
+  ).filter(
+    marker => marker.phase === "wait-for-ready" && marker.process === "content"
+  );
+  is(waitMarkers.length, 1, "getText() did not wait a second time");
+  is(
+    waitMarkers[0].status,
+    "document-hidden",
+    "The one wait was on the hidden tab"
+  );
+});
+
+/**
  * Reading a PDF is handled entirely by PageExtractorParent#getTextFromPDF,
  * bypassing the content-process getText() this file's other tests exercise.
  * Its own "pdf-extract" phase, and the "pdf" strategy on the outer
