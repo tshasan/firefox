@@ -43,6 +43,8 @@ ChromeUtils.defineESModuleGetters(modules.root, {
 ChromeUtils.defineESModuleGetters(modules.root.moz, {
   debugging:
     "chrome://remote/content/webdriver-bidi/modules/root/moz/debugging.sys.mjs",
+  pageportal:
+    "chrome://remote/content/webdriver-bidi/modules/root/moz/pageportal.sys.mjs",
   profiler:
     "chrome://remote/content/webdriver-bidi/modules/root/moz/profiler.sys.mjs",
 });
