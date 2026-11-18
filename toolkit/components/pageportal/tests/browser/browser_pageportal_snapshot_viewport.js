@@ -63,3 +63,61 @@ add_task(async function test_snapshot_just_viewport() {
 
   await cleanup();
 });
+
+add_task(async function test_snapshot_cap_prefers_viewport() {
+  const { html } = MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { tab, cleanup } = await html`
+    <button>Top 1</button>
+    <button>Top 2</button>
+    <div style="height: 150vh"></div>
+    <div id="middle">
+      <button>Middle 1</button>
+      <button>Middle 2</button>
+    </div>
+    <div style="height: 150vh"></div>
+    <button>Bottom 1</button>
+  `;
+
+  const actor = getSnapshotActor(tab);
+  const names = snapshot => snapshot.elements.map(({ name }) => name);
+
+  const uncapped = await actor.snapshot();
+  Assert.deepEqual(
+    names(uncapped),
+    ["Top 1", "Top 2", "Middle 1", "Middle 2", "Bottom 1"],
+    "Under the cap every element is reported."
+  );
+  ok(
+    !uncapped.markdown.includes("more elements not shown"),
+    "Under the cap there is no truncation line."
+  );
+
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.document.getElementById("middle").scrollIntoView();
+  });
+
+  const capped = await actor.snapshot({ maxElements: 3 });
+  Assert.deepEqual(
+    names(capped),
+    ["Top 1", "Middle 1", "Middle 2"],
+    "Elements in the viewport are kept first, then the rest in document order."
+  );
+  const refs = capped.elements.map(({ ref }) => ref);
+  is(
+    capped.markdown,
+    [
+      capped.text,
+      [
+        `[${refs[0]}] button "Top 1"`,
+        `[${refs[1]}] button "Middle 1"`,
+        `[${refs[2]}] button "Middle 2"`,
+        "… 2 more elements not shown; use find",
+      ].join("\n"),
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    "The capped element list ends with the number of elements left out."
+  );
+
+  await cleanup();
+});

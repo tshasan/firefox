@@ -42,6 +42,8 @@ export type ReadResult = {
 export type InteractiveElement = {
   ref: string;
   role: string;
+  /** Set for inputs that are not plain text, e.g. "date", "file", "password". */
+  inputType?: string;
   name: string;
   value?: string;
   checked?: boolean;
@@ -54,6 +56,8 @@ export type SnapshotOptions = Partial<{
   maxTextLength: number;
   /** Only report text and elements inside the viewport. */
   justViewport: boolean;
+  /** Report at most this many elements, those in the viewport first. Defaults to 150. */
+  maxElements: number;
 }>;
 
 export type Snapshot = {

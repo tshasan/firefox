@@ -17,6 +17,7 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///toolkit/components/pageportal/PagePortalRefs.sys.mjs",
 });
 
+const DEFAULT_MAX_ELEMENTS = 150;
 const MAX_NAME_LENGTH = 80;
 const MAX_VALUE_LENGTH = 200;
 const WHITESPACE_REGEX = /\s+/g;
@@ -65,6 +66,35 @@ const INPUT_ROLES = {
 };
 
 const BUTTON_INPUT_TYPES = new Set(["button", "submit", "reset"]);
+
+/**
+ * Input types the model needs to tell apart from a plain text field, e.g. so it
+ * doesn't type into a file picker.
+ */
+const SHOWN_INPUT_TYPES = new Set([
+  "color",
+  "date",
+  "datetime-local",
+  "email",
+  "file",
+  "month",
+  "password",
+  "tel",
+  "time",
+  "url",
+  "week",
+]);
+
+const SECRET_AUTOCOMPLETE_TOKENS = new Set([
+  "current-password",
+  "new-password",
+  "one-time-code",
+]);
+
+/**
+ * Elements whose text is their options or contents, not part of a label.
+ */
+const LABEL_EXCLUDED_ELEMENTS = new Set(["datalist", "select", "textarea"]);
 
 /**
  * Input types whose value is safe and useful to show. Password is left out on
@@ -183,6 +213,46 @@ function roleOf(element) {
 }
 
 /**
+ * @param {Node} node
+ * @returns {string}
+ */
+function labelText(node) {
+  let text = "";
+  for (const child of node.childNodes) {
+    if (child.nodeType === child.TEXT_NODE) {
+      text += /** @type {Text} */ (child).data;
+    } else if (!LABEL_EXCLUDED_ELEMENTS.has(child.localName)) {
+      text += labelText(child);
+    }
+  }
+  return text;
+}
+
+/**
+ * For elements named only by what they contain, e.g. an icon link whose name
+ * is in a child's title.
+ *
+ * @param {Element} element
+ * @returns {string}
+ */
+function descendantName(element) {
+  for (const descendant of element.querySelectorAll(
+    "[aria-label], [title], [alt]"
+  )) {
+    const name = normalize(
+      descendant.getAttribute("aria-label") ||
+        descendant.getAttribute("title") ||
+        descendant.getAttribute("alt"),
+      MAX_NAME_LENGTH
+    );
+    if (name) {
+      return name;
+    }
+  }
+  return "";
+}
+
+/**
  * @param {Element} element
  * @returns {string}
  */
@@ -205,7 +275,11 @@ function accessibleName(element) {
   const input = /** @type {HTMLInputElement} */ (element);
   const candidates = [
     element.getAttribute("aria-label"),
-    ...Array.from(input.labels ?? [], label => label.textContent),
+    ...Array.from(
+      input.labels ?? [],
+      label =>
+        normalize(labelText(label), MAX_NAME_LENGTH) || descendantName(label)
+    ),
     element.getAttribute("alt"),
     element.localName === "input" && BUTTON_INPUT_TYPES.has(input.type)
       ? input.value
@@ -213,7 +287,6 @@ function accessibleName(element) {
     element.getAttribute("title"),
     element.getAttribute("placeholder"),
     element.textContent,
-    element.querySelector("img[alt]")?.getAttribute("alt"),
   ];
   for (const candidate of candidates) {
     const name = normalize(candidate, MAX_NAME_LENGTH);
@@ -221,7 +294,28 @@ function accessibleName(element) {
       return name;
     }
   }
-  return "";
+  return descendantName(element);
+}
+
+/**
+ * Whether the field holds a secret, such as a password, a card number or a
+ * one-time code, whose value must never leave the content process.
+ *
+ * @param {Element} element
+ */
+function isSecret(element) {
+  if (
+    element.localName === "input" &&
+    /** @type {HTMLInputElement} */ (element).type === "password"
+  ) {
+    return true;
+  }
+  const tokens = (element.getAttribute("autocomplete") ?? "")
+    .toLowerCase()
+    .split(WHITESPACE_REGEX);
+  return tokens.some(
+    token => token.startsWith("cc-") || SECRET_AUTOCOMPLETE_TOKENS.has(token)
+  );
 }
 
 /**
@@ -229,6 +323,9 @@ function accessibleName(element) {
  * @returns {string | undefined}
  */
 function displayedValue(element) {
+  if (isSecret(element)) {
+    return undefined;
+  }
   let value;
   switch (element.localName) {
     case "input": {
@@ -278,6 +375,12 @@ function describe(element, role) {
     role,
     name: accessibleName(element),
   };
+  if (element.localName === "input") {
+    const { type } = /** @type {HTMLInputElement} */ (element);
+    if (SHOWN_INPUT_TYPES.has(type)) {
+      described.inputType = type;
+    }
+  }
   const value = displayedValue(element);
   if (value) {
     described.value = value;
@@ -300,11 +403,17 @@ function describe(element, role) {
 }
 
 /**
+ * Leaves out `href`: links are clicked by ref, and long ad and tracking URLs
+ * would dominate the snapshot's size.
+ *
  * @param {InteractiveElement} element
  * @returns {string}
  */
-function elementLine({ ref, role, name, value, checked, disabled, href }) {
+function elementLine({ ref, role, inputType, name, value, checked, disabled }) {
   let line = `[${ref}] ${role}`;
+  if (inputType) {
+    line += ` (${inputType})`;
+  }
   if (name) {
     line += ` ${JSON.stringify(name)}`;
   }
@@ -316,9 +425,6 @@ function elementLine({ ref, role, name, value, checked, disabled, href }) {
   }
   if (disabled) {
     line += " (disabled)";
-  }
-  if (href) {
-    line += ` -> ${href}`;
   }
   return line;
 }
@@ -338,7 +444,11 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
    * @param {SnapshotOptions} options
    * @returns {Snapshot}
    */
-  #snapshot({ maxTextLength, justViewport }) {
+  #snapshot({
+    maxTextLength,
+    justViewport,
+    maxElements = DEFAULT_MAX_ELEMENTS,
+  }) {
     const { document } = this;
     const root = document.body ?? document.documentElement;
     const { text } = lazy.extractTextFromDOM(document, root, {
@@ -348,8 +458,15 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
       useSimpleText: true,
     });
     const truncatedText = truncate(text, maxTextLength);
-    const elements = this.#interactiveElements(justViewport);
-    const markdown = [truncatedText, elements.map(elementLine).join("\n")]
+    const { elements, omitted } = this.#interactiveElements(
+      justViewport,
+      maxElements
+    );
+    const lines = elements.map(elementLine);
+    if (omitted) {
+      lines.push(`… ${omitted} more elements not shown; use find`);
+    }
+    const markdown = [truncatedText, lines.join("\n")]
       .filter(Boolean)
       .join("\n\n");
     return {
@@ -362,16 +479,17 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
   }
 
   /**
+   * Over `maxElements`, keeps the elements in the viewport, then fills up with
+   * the rest in document order. The result stays in document order.
+   *
    * @param {boolean | undefined} justViewport
-   * @returns {InteractiveElement[]}
+   * @param {number} maxElements
+   * @returns {{ elements: InteractiveElement[], omitted: number }}
    */
-  #interactiveElements(justViewport) {
+  #interactiveElements(justViewport, maxElements) {
     const { document } = this;
-    const viewport = justViewport ? document.defaultView.visualViewport : null;
+    const viewport = document.defaultView.visualViewport;
     const isInViewport = element => {
-      if (!viewport) {
-        return true;
-      }
       const rect = element.getBoundingClientRect();
       return (
         rect.bottom > viewport.offsetTop &&
@@ -381,16 +499,16 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
       );
     };
 
-    /** @type {InteractiveElement[]} */
-    const elements = [];
+    /** @type {Array<{ element: Element, role: string }>} */
+    let found = [];
     const visit = element => {
       const role = roleOf(element);
       if (
         role &&
         element.checkVisibility({ visibilityProperty: true }) &&
-        isInViewport(element)
+        (!justViewport || isInViewport(element))
       ) {
-        elements.push(describe(element, role));
+        found.push({ element, role });
       }
       for (const child of renderedChildren(element)) {
         visit(child);
@@ -399,6 +517,24 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
     if (document.documentElement) {
       visit(document.documentElement);
     }
-    return elements;
+
+    const omitted = Math.max(0, found.length - maxElements);
+    if (omitted) {
+      const inViewport = justViewport
+        ? found
+        : found.filter(({ element }) => isInViewport(element));
+      const kept = new Set(inViewport.slice(0, maxElements));
+      for (const candidate of found) {
+        if (kept.size >= maxElements) {
+          break;
+        }
+        kept.add(candidate);
+      }
+      found = found.filter(candidate => kept.has(candidate));
+    }
+    return {
+      elements: found.map(({ element, role }) => describe(element, role)),
+      omitted,
+    };
   }
 }
