@@ -1,0 +1,26 @@
+{
+  "name": "pageportal-mcp",
+  "version": "0.1.0",
+  "description": "MCP server that lets any agent harness browse with Firefox through Pageportal.",
+  "license": "MPL-2.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "pageportal-mcp": "src/server.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ws": "^8.23.0",
+    "zod": "^4.6.7"
+  }
+}
