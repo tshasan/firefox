@@ -3,9 +3,12 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 MOZ_SRC_FILES += [
+    "PagePortal.sys.mjs",
     "PagePortalRefs.sys.mjs",
     "PagePortalSession.sys.mjs",
 ]
+
+BROWSER_CHROME_MANIFESTS += ["tests/browser/browser.toml"]
 
 with Files("**"):
     BUG_COMPONENT = ("Core", "Machine Learning: On Device")

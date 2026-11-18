@@ -1,0 +1,12 @@
+[DEFAULT]
+support-files = [
+  "click.html",
+  "cookie_echo.sjs",
+  "form.html",
+  "form_submit.sjs",
+  "head.js",
+]
+
+["browser_pageportal_core.js"]
+
+["browser_pageportal_core_sessions.js"]
