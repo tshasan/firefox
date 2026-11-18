@@ -11,12 +11,47 @@ import {
   GET_NAVIGATION_INFO,
   SEARCH_THE_WEB,
   GENERATE_AITAB,
+  OPEN_AGENT_TAB,
+  FIND_IN_AGENT_TAB,
+  ACT_IN_AGENT_TAB,
+  CLOSE_AGENT_TAB,
   isAITabModification,
 } from "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs";
 
 export const ACTION_LOG_UI_TYPE = "action-log";
 
 const EMPTY_ROWS = Object.freeze([]);
+
+// The in-progress and done labels of each act_in_agent_tab action.
+const AGENT_ACT_L10N_IDS = {
+  click: ["action-log-agent-clicking", "action-log-agent-clicked"],
+  check: ["action-log-agent-clicking", "action-log-agent-clicked"],
+  fill: ["action-log-agent-typing", "action-log-agent-typed"],
+  select: ["action-log-agent-selecting", "action-log-agent-selected"],
+  press: ["action-log-agent-pressing", "action-log-agent-pressed"],
+  scroll: ["action-log-agent-scrolling", "action-log-agent-scrolled"],
+};
+
+/**
+ * @param {object} [args] - What agentTabToolUIArgs took from the call.
+ * @param {boolean} done
+ * @returns {ActionLogLabel}
+ */
+function agentActLabel(args, done) {
+  const ids = AGENT_ACT_L10N_IDS[args?.action] ?? AGENT_ACT_L10N_IDS.scroll;
+  return {
+    l10nId: ids[done ? 1 : 0],
+    l10nArgs: { host: args?.host, name: args?.name, key: args?.key },
+  };
+}
+
+/**
+ * @param {unknown} body - An agent tab tool's result for the model.
+ * @returns {boolean}
+ */
+function isAgentToolError(body) {
+  return typeof body !== "string" || body.startsWith("error ");
+}
 
 /**
  * A localized label shown on an action log entry
@@ -143,6 +178,52 @@ const TOOL_ACTION_LOG_CONFIG = new Map([
     {
       label: { l10nId: "action-log-searched-settings" },
       pendingLabel: { l10nId: "action-log-searching-settings" },
+    },
+  ],
+  [
+    OPEN_AGENT_TAB,
+    {
+      label: (body, args) => ({
+        l10nId: isAgentToolError(body)
+          ? "action-log-agent-open-failed"
+          : "action-log-agent-opened",
+        l10nArgs: { host: args?.host },
+      }),
+      pendingLabel: args => ({
+        l10nId: "action-log-agent-opening",
+        l10nArgs: { host: args?.host },
+      }),
+    },
+  ],
+  [
+    ACT_IN_AGENT_TAB,
+    {
+      label: (body, args) =>
+        isAgentToolError(body)
+          ? {
+              l10nId: "action-log-agent-act-failed",
+              l10nArgs: { host: args?.host },
+            }
+          : agentActLabel(args, true),
+      pendingLabel: args => agentActLabel(args, false),
+    },
+  ],
+  [
+    FIND_IN_AGENT_TAB,
+    {
+      label: (_body, args) => ({
+        l10nId: "action-log-agent-found",
+        l10nArgs: { host: args?.host, query: args?.query },
+      }),
+    },
+  ],
+  [
+    CLOSE_AGENT_TAB,
+    {
+      label: (_body, args) => ({
+        l10nId: "action-log-agent-closed",
+        l10nArgs: { host: args?.host },
+      }),
     },
   ],
 ]);

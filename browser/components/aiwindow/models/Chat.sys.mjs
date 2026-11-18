@@ -28,7 +28,14 @@ import {
   searchTheWebToolConfig,
   selectSearchTheWebPath,
   GET_SKILL,
+  PAGEPORTAL_PREF,
+  PAGEPORTAL_TOOLS,
+  OPEN_AGENT_TAB,
+  FIND_IN_AGENT_TAB,
+  ACT_IN_AGENT_TAB,
+  CLOSE_AGENT_TAB,
 } from "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs";
+import { agentTabToolUIArgs } from "moz-src:///browser/components/aiwindow/models/AgentTabs.sys.mjs";
 import { runSearchTheWeb } from "moz-src:///browser/components/aiwindow/models/search/SearchWorkflow.sys.mjs";
 
 import { expandUrlTokensInToolParams } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
@@ -159,6 +166,22 @@ export async function executeToolByName(
       result = await toolFns.addMemory(toolParams, conversation);
       break;
     }
+    case OPEN_AGENT_TAB:
+      result = await toolFns.openAgentTab(
+        toolParams,
+        conversation,
+        browsingContext
+      );
+      break;
+    case FIND_IN_AGENT_TAB:
+      result = await toolFns.findInAgentTab(toolParams, conversation);
+      break;
+    case ACT_IN_AGENT_TAB:
+      result = await toolFns.actInAgentTab(toolParams, conversation);
+      break;
+    case CLOSE_AGENT_TAB:
+      result = await toolFns.closeAgentTab(toolParams, conversation);
+      break;
     default: {
       const err = new Error(`No such tool: ${toolName}`);
       err.clientReason = "unknownTool";
@@ -274,7 +297,12 @@ function reloadSelectedSmartPage(browsingContext, slug) {
  * resolves (not the same as feature-gating). Pending rows use a placeholder
  * body, so tools with body-dependent labels must provide a pendingLabel.
  */
-const TOOLS_WITH_PENDING_ACTION_LOG = new Set([SEARCH_THE_WEB, GENERATE_AITAB]);
+const TOOLS_WITH_PENDING_ACTION_LOG = new Set([
+  SEARCH_THE_WEB,
+  GENERATE_AITAB,
+  OPEN_AGENT_TAB,
+  ACT_IN_AGENT_TAB,
+]);
 
 /**
  * Splits a tool result into the reply the tool is writing for the user, if any,
@@ -329,6 +357,9 @@ function filterFeatureGatedTools(tools, conversation) {
   }
   if (!Services.prefs.getBoolPref(AITAB_PREF, false)) {
     filtered = filtered.filter(t => !AITAB_TOOLS.has(t.function?.name));
+  }
+  if (!Services.prefs.getBoolPref(PAGEPORTAL_PREF, false)) {
+    filtered = filtered.filter(t => !PAGEPORTAL_TOOLS.has(t.function?.name));
   }
   if (!Services.prefs.getBoolPref(INCLUDE_CHAT_TAB_PREF, false)) {
     filtered = filtered.map(t => {
@@ -468,7 +499,8 @@ function logConversationStream(turn, action, data = null, extraText = "") {
 }
 
 /** @typedef {{modify_slug: string | undefined}} AITabToolUIArgs */
-/** @typedef {AITabToolUIArgs | undefined} ToolUIArgs */
+/** @typedef {ReturnType<typeof agentTabToolUIArgs>} AgentTabToolUIArgs */
+/** @typedef {AITabToolUIArgs | AgentTabToolUIArgs | undefined} ToolUIArgs */
 
 /**
  * Gets the necessary ToolUI args for a particular ToolUI
@@ -476,10 +508,14 @@ function logConversationStream(turn, action, data = null, extraText = "") {
  *
  * @param {string} toolName
  * @param {object} toolParams
+ * @param {ChatConversation} conversation
  *
  * @returns {ToolUIArgs}
  */
-function getToolUIArgs(toolName, toolParams) {
+function getToolUIArgs(toolName, toolParams, conversation) {
+  if (PAGEPORTAL_TOOLS.has(toolName)) {
+    return agentTabToolUIArgs(toolParams, conversation);
+  }
   switch (toolName) {
     case GENERATE_AITAB:
       return { modify_slug: toolParams.modify_slug };
@@ -870,7 +906,7 @@ Object.assign(Chat, {
         // body so the action log renders its pending row while the slow work
         // runs; the real result is reconciled into the same row below.
         // Show the action log's pending row when the slow tool starts.
-        const toolUIArgs = getToolUIArgs(toolName, toolParams);
+        const toolUIArgs = getToolUIArgs(toolName, toolParams, conversation);
         activeToolCall = toolCall;
         const pendingToolMessage = toolMessages.get(id);
         if (TOOLS_WITH_PENDING_ACTION_LOG.has(toolName)) {

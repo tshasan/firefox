@@ -19,6 +19,7 @@ BROWSER_CHROME_MANIFESTS += [
 ]
 
 MOZ_SRC_FILES += [
+    "AgentTabs.sys.mjs",
     "AuthProvider.sys.mjs",
     "Chat.sys.mjs",
     "ChatUtils.sys.mjs",

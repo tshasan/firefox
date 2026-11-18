@@ -21,6 +21,12 @@ import {
   manageTabsAction,
   TAB_ACTIONS,
 } from "moz-src:///browser/components/aiwindow/models/ManageTabs.sys.mjs";
+import {
+  openAgentTab,
+  findInAgentTab,
+  actInAgentTab,
+  closeAgentTab,
+} from "moz-src:///browser/components/aiwindow/models/AgentTabs.sys.mjs";
 import { PageExtractorParent } from "resource://gre/actors/PageExtractorParent.sys.mjs";
 import {
   ChatStore,
@@ -143,11 +149,22 @@ export const GET_NAVIGATION_INFO = "get_navigation_info";
 export const MANAGE_TABS = "manage_tabs";
 export const GET_SKILL = "get_skill";
 export const ADD_MEMORY = "add_memory";
+export const OPEN_AGENT_TAB = "open_agent_tab";
+export const FIND_IN_AGENT_TAB = "find_in_agent_tab";
+export const ACT_IN_AGENT_TAB = "act_in_agent_tab";
+export const CLOSE_AGENT_TAB = "close_agent_tab";
 
 // Tools gated behind a feature pref. Filtered out of the model's tool list
 // in Chat.sys.mjs when the pref is off.
 export const AITAB_PREF = "browser.smartwindow.aitab.enabled";
 export const AITAB_TOOLS = new Set([GENERATE_AITAB]);
+export const PAGEPORTAL_PREF = "browser.smartwindow.pageportal.enabled";
+export const PAGEPORTAL_TOOLS = new Set([
+  OPEN_AGENT_TAB,
+  FIND_IN_AGENT_TAB,
+  ACT_IN_AGENT_TAB,
+  CLOSE_AGENT_TAB,
+]);
 export const INCLUDE_CHAT_TAB_PREF =
   "browser.smartwindow.manageTabs.includeChatTab";
 export const SEARCH_QUERY_ENDPOINT_PREF =
@@ -213,6 +230,10 @@ export const TOOLS = [
   SEARCH_THE_WEB,
   GET_SKILL,
   GENERATE_AITAB,
+  OPEN_AGENT_TAB,
+  FIND_IN_AGENT_TAB,
+  ACT_IN_AGENT_TAB,
+  CLOSE_AGENT_TAB,
 ];
 
 export const RUN_SEARCH_VERBATIM_QUERY_DESCRIPTION =
@@ -639,6 +660,135 @@ export const toolsConfig = [
           },
         },
         required: ["name"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: OPEN_AGENT_TAB,
+      description:
+        "Open a web page in a new agent tab, to click, type and select on it " +
+        "for the user with act_in_agent_tab. Agent tabs are isolated: they are " +
+        "not signed in to any of the user's accounts and carry none of their " +
+        "cookies, so use them only for tasks that don't need the user's " +
+        "logins. Returns the tab's session_id and the page: its text, then " +
+        'one line per interactive element as [e12] role "name". Use the refs ' +
+        "from the latest result for this tab.",
+      parameters: {
+        type: "object",
+        properties: {
+          url: {
+            type: "string",
+            description:
+              "The page to open: a URL token from the conversation, formatted " +
+              "as §url_token: DOMAIN_TLD_PATH_n§, or a full https:// URL.",
+          },
+        },
+        required: ["url"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: FIND_IN_AGENT_TAB,
+      description:
+        "Find interactive elements in an agent tab whose name contains the " +
+        "query, ignoring case. Use it when the element you need was not " +
+        "listed in the page. Returns element lines with refs for " +
+        "act_in_agent_tab.",
+      parameters: {
+        type: "object",
+        properties: {
+          session_id: {
+            type: "string",
+            description: "The session_id open_agent_tab returned.",
+          },
+          query: {
+            type: "string",
+            description: "Text to look for in element names.",
+          },
+          role: {
+            type: "string",
+            description:
+              "Optional. Only elements with this role, e.g. button, link, " +
+              "textbox, checkbox.",
+          },
+        },
+        required: ["session_id", "query"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: ACT_IN_AGENT_TAB,
+      description:
+        "Click, type, select, check, press a key or scroll in an agent tab, " +
+        "using a ref from the latest result for that tab. Returns the outcome " +
+        "and only what changed on the page, or the new page after a " +
+        "navigation. Firefox asks the user before typing into password or " +
+        "payment fields and before submitting a form to another site; if " +
+        "the result says denied, do not retry.",
+      parameters: {
+        type: "object",
+        properties: {
+          session_id: {
+            type: "string",
+            description: "The session_id open_agent_tab returned.",
+          },
+          action: {
+            type: "string",
+            enum: ["click", "fill", "select", "check", "press", "scroll"],
+            description:
+              "click, fill (type into a field, replacing its text), select " +
+              "(pick an option), check (a checkbox or radio), press (a key), " +
+              "scroll.",
+          },
+          ref: {
+            type: "string",
+            description:
+              "The element's ref, e.g. e12. Required for click, fill, select " +
+              "and check.",
+          },
+          value: {
+            type: "string",
+            description: "The text for fill, or the option for select.",
+          },
+          key: {
+            type: "string",
+            description: "The key for press, e.g. Enter, Tab or Escape.",
+          },
+          checked: {
+            type: "boolean",
+            description:
+              "For check: true to check (the default), false to uncheck.",
+          },
+          direction: {
+            type: "string",
+            enum: ["up", "down"],
+            description: "For scroll. Defaults to down.",
+          },
+        },
+        required: ["session_id", "action"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: CLOSE_AGENT_TAB,
+      description: "Close an agent tab once the task in it is done.",
+      parameters: {
+        type: "object",
+        properties: {
+          session_id: {
+            type: "string",
+            description: "The session_id open_agent_tab returned.",
+          },
+        },
+        required: ["session_id"],
       },
     },
   },
@@ -2040,4 +2190,8 @@ export const toolFns = {
   manageTabs,
   addMemory,
   getSkill,
+  openAgentTab,
+  findInAgentTab,
+  actInAgentTab,
+  closeAgentTab,
 };

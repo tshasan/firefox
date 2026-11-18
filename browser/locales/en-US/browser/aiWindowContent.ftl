@@ -246,6 +246,31 @@ action-log-picked-model = Picked model for task: { $model }
 # Header of the assistant action log while the assistant picks the model for the response.
 action-log-deciding-model = Deciding best model
 
+## Action log steps for agent tabs: tabs the assistant opens in its own
+## "Agent" tab group, without the user's logins, to click and type on pages.
+## Variables:
+##   $host (String) - the site the agent tab shows, e.g. example.com
+##   $name (String) - the visible name of the button, link or field acted on
+##   $key (String) - the key pressed, e.g. Enter
+##   $query (String) - the text the assistant looked for on the page
+
+action-log-agent-opening = Opening { $host } in an agent tab
+action-log-agent-opened = Opened { $host } in an agent tab
+action-log-agent-open-failed = Couldn’t open { $host } in an agent tab
+action-log-agent-clicking = Clicking “{ $name }” on { $host }
+action-log-agent-clicked = Clicked “{ $name }” on { $host }
+action-log-agent-typing = Typing into “{ $name }” on { $host }
+action-log-agent-typed = Typed into “{ $name }” on { $host }
+action-log-agent-selecting = Choosing an option in “{ $name }” on { $host }
+action-log-agent-selected = Chose an option in “{ $name }” on { $host }
+action-log-agent-pressing = Pressing { $key } on { $host }
+action-log-agent-pressed = Pressed { $key } on { $host }
+action-log-agent-scrolling = Scrolling { $host }
+action-log-agent-scrolled = Scrolled { $host }
+action-log-agent-act-failed = Couldn’t act on { $host }
+action-log-agent-found = Looked for “{ $query }” on { $host }
+action-log-agent-closed = Closed the agent tab for { $host }
+
 ## Assistant Loader
 
 # Shown while the assistant analyzes search results that it loaded into the

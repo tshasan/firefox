@@ -60,7 +60,10 @@ support-files = [
   "test_aiwindow_tab_close_integration.html",
   "test_context_url_page.html",
   "test_context_url_page2.html",
-  "test_context_url_injection_page.html"
+  "test_context_url_injection_page.html",
+  "test_agent_tab_cookie.sjs",
+  "test_agent_tab_login.html",
+  "test_agent_tab_shop.html"
 ]
 skip-if = [
   "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && tsan", # Bug 2057552
@@ -101,6 +104,8 @@ skip-if = [
 ["browser_smartwindow_abort_on_tab_close.js"]
 
 ["browser_smartwindow_action_log_model.js"]
+
+["browser_smartwindow_agent_tabs.js"]
 
 ["browser_smartwindow_aitab_callout.js"]
 

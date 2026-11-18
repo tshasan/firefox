@@ -2534,6 +2534,10 @@ pref("browser.smartwindow.aitab.components", "");
 // Off until the model's use of manage_tabs' include_chat_tab is evaluated.
 pref("browser.smartwindow.manageTabs.includeChatTab", false);
 
+// Lets the assistant open pages in isolated agent tabs and act on them through
+// Pageportal.
+pref("browser.smartwindow.pageportal.enabled", false);
+
 // Smart Window Agent
 pref("browser.smartwindow.agent.enabled", true);
 pref("browser.smartwindow.agent.supportedRegions", '[["US",["*"]],["CA",["en-*"]],["GB",["en-*"]]]');
