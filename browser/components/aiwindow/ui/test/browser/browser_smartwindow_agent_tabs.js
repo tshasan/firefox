@@ -76,8 +76,7 @@ async function setup(url = USER_PAGE_URL) {
     sidebarBrowser,
     mockEngineManager,
     async cleanup() {
-      await mockEngineManager.rejectAllRequests();
-      mockEngineManager.cleanupMocks();
+      await mockEngineManager.cleanupMocks();
       await BrowserTestUtils.closeWindow(win);
     },
   };
