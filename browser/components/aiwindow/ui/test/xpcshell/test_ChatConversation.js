@@ -10,6 +10,10 @@ const { ChatConversation, MESSAGE_ROLE, ChatMessage } =
     "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs"
   );
 
+const { stripLeakedToolCalls } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
+);
+
 const { SecurityProperties } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs"
 );
@@ -63,6 +67,85 @@ function addLegacySystemMessage(conversation, type, body, version) {
     conversation.currentTurnIndex()
   );
 }
+
+const QWEN_PAGE_CALL =
+  "<function=get_page_content>\n<parameter=start_at>\n15193\n</parameter>\n</function>\n</tool_call>";
+
+add_task(function test_stripLeakedToolCalls() {
+  const jsonCall =
+    '<tool_call>{"name":"get_page_content","arguments":{"start_at":15193}}</tool_call>';
+  const quotedExamples = [
+    "The example is <function=other>example</function> in this document.",
+    "Write <tool_call>{}</tool_call> to call a tool.",
+    `Use the instruction "${jsonCall}".`,
+    `\`\`\`xml\n${QWEN_PAGE_CALL}\n\`\`\``,
+    `> ${jsonCall}`,
+    "Use <b>bold</b> text.",
+  ];
+  const explanation = `Here is an example:\n\n${jsonCall}`;
+  for (const call of [
+    QWEN_PAGE_CALL,
+    "<tool_call>\n" + QWEN_PAGE_CALL,
+    jsonCall,
+  ]) {
+    Assert.equal(
+      stripLeakedToolCalls(`${call}\n\n${explanation}`),
+      explanation,
+      "Only the leading page call is removed."
+    );
+  }
+  for (const text of [
+    ...quotedExamples,
+    "<tool_call>{}</tool_call>",
+    jsonCall.replace("get_page_content", "search_the_web"),
+    jsonCall.replace("</tool_call>", ""),
+    QWEN_PAGE_CALL.replace("</function>\n</tool_call>", ""),
+  ]) {
+    Assert.equal(stripLeakedToolCalls(text), text, "The text is preserved.");
+  }
+});
+
+add_task(async function test_leaked_tool_calls_only_stripped_after_refusal() {
+  const reply = "About 100 articles.";
+  const leaked = `${QWEN_PAGE_CALL}\n\n${reply}`;
+  const answer = async (conversation, refusedRead = false) => {
+    conversation.addUserMessage("How do tool calls look?");
+    if (refusedRead) {
+      conversation._pageReadsUsedTurn = conversation.currentTurnIndex();
+    }
+    conversation.addAssistantMessage("text", "");
+    await conversation.receiveResponse(
+      (async function* () {
+        const split = leaked.indexOf(">") + 1;
+        yield { text: leaked.slice(0, split) };
+        yield { text: leaked.slice(split) };
+      })()
+    );
+    return conversation.messages.at(-1).content.body;
+  };
+
+  Assert.equal(
+    await answer(new ChatConversation({})),
+    leaked,
+    "Answers are left alone in turns without a refused page read."
+  );
+
+  const refused = new ChatConversation({});
+  Assert.equal(
+    await answer(refused, true),
+    reply,
+    "After a refused page read, the complete leading page call is removed."
+  );
+
+  await refused.retryMessage(
+    refused.messages.find(m => m.role === MESSAGE_ROLE.USER)
+  );
+  Assert.equal(
+    refused._pageReadsUsedTurn,
+    null,
+    "A retried turn may read pages again."
+  );
+});
 
 add_task(function test_ChatConversation_constructor_defaults() {
   const conversation = new ChatConversation({});

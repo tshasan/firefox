@@ -2491,6 +2491,24 @@ pref("browser.smartwindow.auth.guest.token", "");
 pref("browser.smartwindow.tos.consentTime", 0);
 pref("browser.smartwindow.apiKey", "");
 pref("browser.smartwindow.model", "");
+pref("browser.smartwindow.pageContent.chunking.enabled", false);
+// Chunked tool calls can use "bm25", "dense", or "hybrid" retrieval.
+pref("browser.smartwindow.pageContent.retrievalStrategy", "bm25");
+// Total time allowed for local embeddings per page, across all batches.
+pref("browser.smartwindow.pageContent.embeddingTimeoutMs", 3000);
+// With chunking: how much of a page is extracted before it is chunked.
+pref("browser.smartwindow.pageContent.maxExtractedCharacters", 300000);
+// How much of a page get_page_content returns without chunking (the cut), so
+// evals can also compare a bigger cut.
+pref("browser.smartwindow.pageContent.maxCharacters", 10000);
+// With chunking: characters the first read of a page returns, and how many
+// more reads of the same page a turn may make.
+pref("browser.smartwindow.pageContent.firstBudget", 10000);
+pref("browser.smartwindow.pageContent.followUps.max", 1);
+// The most a follow-up read returns; the model picks less with max_characters.
+pref("browser.smartwindow.pageContent.followUps.budget", 5000);
+// How many alternate queries a follow-up read may add to its query.
+pref("browser.smartwindow.pageContent.alternateQueries.max", 3);
 pref("browser.smartwindow.memories.generateFromHistory", true);
 pref("browser.smartwindow.memories.generateFromConversation", true);
 pref("browser.smartwindow.memories.hasSeenMemories", false);

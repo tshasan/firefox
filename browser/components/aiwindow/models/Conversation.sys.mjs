@@ -332,7 +332,10 @@ export class Conversation {
 
   /** Returns a compacted chat-completions wire-format snapshot. */
   compactChatCompletions() {
-    return compactMessages(this.getMessagesInChatCompletionsFormat());
+    return compactMessages(
+      this.getMessagesInChatCompletionsFormat(),
+      this.#messages
+    );
   }
 
   /**

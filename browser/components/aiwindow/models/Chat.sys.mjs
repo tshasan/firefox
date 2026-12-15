@@ -14,6 +14,8 @@ import {
   GET_OPEN_TABS,
   SEARCH_BROWSING_HISTORY,
   GET_PAGE_CONTENT,
+  getPageContentToolConfigChunked,
+  PAGE_CONTENT_CHUNKING_PREF,
   RUN_SEARCH,
   GET_USER_MEMORIES,
   GET_NAVIGATION_INFO,
@@ -110,7 +112,8 @@ function describePageMetadata({ metaTags, jsonLd, truncated }) {
  *   search_the_web is handing off. A run_search call without one was requested
  *   by the model directly.
  * @returns {Promise<object>} The result of the tool execution, or
- *   `{ toolResult, cardShown }` for manage_tabs
+ *   `{ toolResult, cardShown }` for manage_tabs or
+ *   `{ toolResult, pageReads }` for get_page_content.
  * @private
  */
 export async function executeToolByName(
@@ -130,12 +133,14 @@ export async function executeToolByName(
       const pages = await GetPageContent.getPageContent(
         {
           ...toolParams,
+          signal,
           includeMetadata: Services.prefs.getBoolPref(
             "browser.smartwindow.pageMetadata.enabled",
             false
           ),
         },
-        conversation
+        conversation,
+        { followUps: true }
       );
       result = pages.map(({ content, metadata }) => {
         const described = metadata && describePageMetadata(metadata);
@@ -148,7 +153,12 @@ export async function executeToolByName(
         length: result.reduce((acc, curr) => acc + (curr?.length || 0), 0),
         time: new Date() - startTime,
       });
-      break;
+      return {
+        toolResult: result,
+        pageReads: pages.some(page => page.coverage)
+          ? pages.map(page => page.coverage ?? null)
+          : undefined,
+      };
     }
     case RUN_SEARCH: {
       // Looked up before the search starts so a handoff never begins without
@@ -374,6 +384,13 @@ function filterFeatureGatedTools(tools) {
       };
     });
   }
+  if (Services.prefs.getBoolPref(PAGE_CONTENT_CHUNKING_PREF, false)) {
+    filtered = filtered.map(t =>
+      t.function?.name === GET_PAGE_CONTENT
+        ? getPageContentToolConfigChunked()
+        : t
+    );
+  }
   return filtered;
 }
 
@@ -595,7 +612,12 @@ Object.assign(Chat, {
         streamOptions: { enabled: true },
         token,
         chatId: conversation.id,
-        tools: chatToolsConfig,
+        // Once a page was read as often as a turn allows, the model answers
+        // instead of asking again.
+        tools:
+          conversation._pageReadsUsedTurn === currentTurn
+            ? chatToolsConfig.filter(t => t.function?.name !== GET_PAGE_CONTENT)
+            : chatToolsConfig,
         args: snapshot,
         inferenceParams: { tool_choice: mustAnswer ? "none" : "auto" },
         signal,
@@ -886,6 +908,7 @@ Object.assign(Chat, {
         let result;
         let aiTabEndsTurn = false;
         let tabCardShown = false;
+        let pageReads;
         let toolCallError = "";
         const featureGatedHandler = FEATURE_GATED_HANDLERS.get(toolName);
         const dispatchTool = (name, handoffReason) =>
@@ -960,6 +983,9 @@ Object.assign(Chat, {
             if (toolName === MANAGE_TABS) {
               tabCardShown = result.cardShown;
               result = result.toolResult;
+            } else if (toolName === GET_PAGE_CONTENT) {
+              pageReads = result.pageReads;
+              result = result.toolResult;
             }
           }
 
@@ -982,6 +1008,7 @@ Object.assign(Chat, {
             body: result,
             name: toolName,
             args: toolUIArgs,
+            ...(pageReads && { pageReads }),
           };
           resolveToolCall(toolCall, content);
         } catch (error) {

@@ -10,6 +10,8 @@
 
 /**
  * @import { ChatConversation } from "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs"
+ * @import { PageCoverage } from "moz-src:///browser/components/aiwindow/models/PageContentChunker.sys.mjs"
+ * @import { RetrievalStrategy } from "moz-src:///browser/components/aiwindow/models/PageContentRetriever.sys.mjs"
  * @import { TraceId } from "moz-src:///toolkit/components/pageextractor/PageExtractorEvents.sys.mjs"
  * @import { StructuredMetadata } from "moz-src:///toolkit/components/pageextractor/PageExtractor.d.ts"
  * @import { AITabContext, AITabResult } from "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs"
@@ -38,6 +40,12 @@ import {
   cosSim,
 } from "chrome://global/content/ml/NLPUtils.sys.mjs";
 import { embeddingsGeneratorFactory } from "chrome://global/content/ml/EmbeddingsGenerator.sys.mjs";
+import {
+  DEFAULT_PAGE_STRATEGIES,
+  readPageContent,
+  stripSamePageLinks,
+  isPartialRead,
+} from "moz-src:///browser/components/aiwindow/models/PageContentChunker.sys.mjs";
 import { SmartTabGroupingManager } from "moz-src:///browser/components/tabbrowser/SmartTabGrouping.sys.mjs";
 import { UI_TYPES } from "moz-src:///browser/components/aiwindow/ui/modules/ToolUI.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -65,6 +73,12 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/SmartWindowNavigationInfo.sys.mjs",
   ToolUITelemetry:
     "moz-src:///browser/components/aiwindow/ui/modules/ToolUITelemetry.sys.mjs",
+  pageContentRetrievalStrategy: {
+    pref: "browser.smartwindow.pageContent.retrievalStrategy",
+  },
+  pageContentEmbeddingTimeoutMs: {
+    pref: "browser.smartwindow.pageContent.embeddingTimeoutMs",
+  },
   // @todo Bug 2009194
   // PageDataService:
   //   "moz-src:///browser/components/pagedata/PageDataService.sys.mjs",
@@ -121,8 +135,40 @@ function keywordRecall(topicTokens, titleTokens) {
   return hits / topicTokens.size;
 }
 
+export const PAGE_CONTENT_CHUNKING_PREF =
+  "browser.smartwindow.pageContent.chunking.enabled";
+const PAGE_CONTENT_MAX_EXTRACTED_PREF =
+  "browser.smartwindow.pageContent.maxExtractedCharacters";
+const PAGE_CONTENT_MAX_CHARACTERS_PREF =
+  "browser.smartwindow.pageContent.maxCharacters";
+const PAGE_CONTENT_FOLLOW_UPS_PREF =
+  "browser.smartwindow.pageContent.followUps.max";
+const PAGE_CONTENT_FIRST_BUDGET_PREF =
+  "browser.smartwindow.pageContent.firstBudget";
+const PAGE_CONTENT_FOLLOW_UP_BUDGET_PREF =
+  "browser.smartwindow.pageContent.followUps.budget";
+const MIN_FOLLOW_UP_BUDGET = 1000;
+const PAGE_CONTENT_ALTERNATE_QUERIES_PREF =
+  "browser.smartwindow.pageContent.alternateQueries.max";
+
+/**
+ * @returns {number} How many alternate queries a follow-up read may add.
+ */
+function maxAlternateQueries() {
+  return Services.prefs.getIntPref(PAGE_CONTENT_ALTERNATE_QUERIES_PREF, 3);
+}
+
+const MAX_KNOWN_TOKENS = 5;
+
 // this exists only to make writing tests easier
-export const _embeddingFunctions = { embedTexts, keywordRecall };
+export const _embeddingFunctions = {
+  embedTexts,
+  keywordRecall,
+  startDeadline(callback, delay) {
+    const timer = lazy.setTimeout(callback, delay);
+    return () => lazy.clearTimeout(timer);
+  },
+};
 
 // Important! Changing or removing this value requires a security review.
 //
@@ -316,6 +362,54 @@ export function searchTheWebToolConfig() {
     default:
       return null;
   }
+}
+
+/**
+ * @returns {object} The get_page_content tool with chunked and follow-up
+ *   reads, described with the current budgets.
+ */
+export function getPageContentToolConfigChunked() {
+  const { parameters } = toolsConfig.find(
+    tool => tool.function.name == GET_PAGE_CONTENT
+  ).function;
+  return {
+    type: "function",
+    function: {
+      name: GET_PAGE_CONTENT,
+      description:
+        "Read pages by URL token. Omit the query for an overview. Read again for unseen passages.",
+      parameters: {
+        ...parameters,
+        properties: {
+          ...parameters.properties,
+          query: {
+            type: "string",
+            description: "A short search phrase in the page's language.",
+          },
+          start_at: {
+            type: "integer",
+            description:
+              "Read in page order from this character. Negative offsets count from the end.",
+          },
+          max_characters: {
+            type: "integer",
+            minimum: MIN_FOLLOW_UP_BUDGET,
+            maximum: Services.prefs.getIntPref(
+              PAGE_CONTENT_FOLLOW_UP_BUDGET_PREF,
+              5000
+            ),
+            description: "Maximum characters to return on a follow-up read.",
+          },
+          alternate_queries: {
+            type: "array",
+            items: { type: "string" },
+            maxItems: maxAlternateQueries(),
+            description: "Other search phrases to try on a follow-up read.",
+          },
+        },
+      },
+    },
+  };
 }
 
 export const toolsConfig = [
@@ -1140,10 +1234,33 @@ function raceAbort(promise, signal) {
 }
 
 /**
+ * @typedef {object} PageRead
+ * @property {string} query - What the model is looking for on the page.
+ * @property {number} budget - Characters this read may return.
+ * @property {PageCoverage|string} [previous] - Earlier coverage in this turn.
+ * @property {string[]} [queries] - Other phrasings for a follow-up.
+ * @property {number} [startAt] - Where to read the page in order from;
+ *   negative counts from the end.
+ * @property {RetrievalStrategy} strategy - Ranking method for a model tool call.
+ */
+
+/**
  * Class for handling page content extraction with configurable modes and limits.
  */
 export class GetPageContent {
-  static MAX_CHARACTERS = 10000;
+  /**
+   * @returns {number} How much of a page a read returns without chunking, and
+   *   the default first read with it.
+   */
+  static get MAX_CHARACTERS() {
+    return Services.prefs.getIntPref(PAGE_CONTENT_MAX_CHARACTERS_PREF, 10000);
+  }
+  /**
+   * @returns {number} How much of a page is extracted for chunking.
+   */
+  static get MAX_EXTRACTED_CHARACTERS() {
+    return Services.prefs.getIntPref(PAGE_CONTENT_MAX_EXTRACTED_PREF, 300000);
+  }
 
   /**
    * Generous until telemetry shows real transcript lengths. 2^16
@@ -1161,12 +1278,14 @@ export class GetPageContent {
    * @param {string[]} toolParams.url_list
    * @param {AbortSignal} [toolParams.signal]
    * @param {ChatConversation} conversation
+   * @param {object} [options] - See getPageContent.
    * @returns {Promise<Array<string>>}
    */
-  static async getPageContentText(toolParams, conversation) {
+  static async getPageContentText(toolParams, conversation, options) {
     const results = await GetPageContent.getPageContent(
       toolParams,
-      conversation
+      conversation,
+      options
     );
     return results.map(result => result.content);
   }
@@ -1183,6 +1302,14 @@ export class GetPageContent {
    *
    * @param {object} toolParams
    * @param {string[]} toolParams.url_list
+   * @param {string} [toolParams.query] - What the model is looking for, used
+   *   to pick the relevant parts of long pages when chunking is enabled.
+   * @param {string[]} [toolParams.alternate_queries] - Other phrasings, used
+   *   when the page was already read in this turn.
+   * @param {number} [toolParams.max_characters] - How much a follow-up read
+   *   returns, up to the follow-up budget.
+   * @param {number} [toolParams.start_at] - Read the page in order from this
+   *   character instead of by relevance; negative counts from the end.
    * @param {AbortSignal} [toolParams.signal] - Cancels in-flight extractions
    *   (and tears down any headless browser) when it aborts.
    * @param {number} [toolParams.settleDelayMs] - Extra wait for headless loads.
@@ -1191,12 +1318,26 @@ export class GetPageContent {
    *   and format. It is bounded for safety, not sized for a prompt, and is
    *   missing when the read failed.
    * @param {ChatConversation} conversation
+   * @param {object} [options]
+   * @param {boolean} [options.followUps] - Treat another read of a page in
+   *   the same turn as a follow-up of the earlier ones. Only for the model's
+   *   own tool calls, since other callers need the page on its own.
    * @returns {Promise<Array<{url: ?string, ok: boolean, content: string,
-   *   accessDenied?: true, metadata?: StructuredMetadata}>>}
+   *   accessDenied?: true, metadata?: StructuredMetadata, coverage?: PageCoverage}>>}
    */
   static async getPageContent(
-    { url_list, signal, settleDelayMs, includeMetadata = false },
-    conversation
+    {
+      url_list,
+      query,
+      alternate_queries,
+      max_characters,
+      start_at,
+      signal,
+      settleDelayMs,
+      includeMetadata = false,
+    },
+    conversation,
+    { followUps = false } = {}
   ) {
     // Sanitize the inputs from the language model:
     if (!Array.isArray(url_list)) {
@@ -1226,21 +1367,58 @@ export class GetPageContent {
     // Collect these one time before the loop below since it must iterate through
     // all of the conversations and collect a new Set of mentions.
     const mentionedUrls = conversation.getAllMentionURLs();
+    const chunking = Services.prefs.getBoolPref(
+      PAGE_CONTENT_CHUNKING_PREF,
+      false
+    );
 
     const results = await Promise.all(
       url_list.map(async (url, index) => {
+        if (typeof url == "string" && url.includes("§url_token:")) {
+          // A token the conversation doesn't know, usually one the model
+          // made up. Say so, rather than that the URL is not allowed, which
+          // reads like a restriction.
+          const known = [...(conversation.tokenToUrl?.keys() ?? [])]
+            .slice(0, MAX_KNOWN_TOKENS)
+            .map(token => `§url_token: ${token}§`);
+          return {
+            url,
+            ok: false,
+            content:
+              `Unknown URL token ${url}. Use a token exactly as it appears in the ` +
+              `conversation` +
+              (known.length ? `, for example: ${known.join(", ")}.` : "."),
+          };
+        }
         if (!isAllowedURLProtocol(url) && !isSmartPageURL(URL.parse(url))) {
           return { url, ok: false, content: "This URL is not allowed: " + url };
         }
+        const read = chunking
+          ? GetPageContent.#planRead(url, conversation, {
+              query,
+              startAt: start_at,
+              maxCharacters: max_characters,
+              alternateQueries: alternate_queries,
+              followUps,
+            })
+          : null;
+        if (read && "note" in read) {
+          return {
+            url,
+            ok: true,
+            content: `Content from ${url}:\n\n${read.note}`,
+          };
+        }
         const startTime = ChromeUtils.now();
         try {
-          const { ok, content, accessDenied, metadata } =
+          const { ok, content, accessDenied, metadata, coverage } =
             await GetPageContent.#getPageContentsForSingleURL(
               url,
               mentionedUrls,
               conversation,
               signal,
               settleDelayMs,
+              read,
               includeMetadata
             );
           ChromeUtils.addProfilerMarker(
@@ -1254,6 +1432,7 @@ export class GetPageContent {
             content,
             ...(accessDenied && { accessDenied }),
             ...(metadata && { metadata }),
+            ...(followUps && coverage && { coverage }),
           };
         } catch (error) {
           if (signal?.aborted) {
@@ -1291,6 +1470,130 @@ export class GetPageContent {
     lazy.console.log("[Tool] getPageContent", results);
 
     return results;
+  }
+
+  /**
+   * Decide how to read a page: a first read gets the first budget, a later
+   * read of the same page in this turn continues the earlier results, up to
+   * the follow-up cap and budget.
+   *
+   * @param {string} url
+   * @param {ChatConversation} conversation
+   * @param {object} options
+   * @returns {PageRead|{note: string}}
+   */
+  static #planRead(url, conversation, options) {
+    const { followUps, startAt, maxCharacters, alternateQueries } = options;
+    const query = typeof options.query == "string" ? options.query.trim() : "";
+    const read = {
+      query,
+      startAt,
+      strategy: followUps ? lazy.pageContentRetrievalStrategy : "bm25",
+    };
+    const earlier = followUps
+      ? GetPageContent.#earlierReads(url, conversation)
+      : [];
+    if (!earlier.length) {
+      return {
+        ...read,
+        budget: Services.prefs.getIntPref(
+          PAGE_CONTENT_FIRST_BUDGET_PREF,
+          GetPageContent.MAX_CHARACTERS
+        ),
+      };
+    }
+    // A live tab can change at the same URL, even after a complete read.
+    const last = earlier.at(-1);
+    const complete = last.coverage?.complete ?? !isPartialRead(last.text);
+    if (complete && !GetPageContent.getTabWithURL(url)) {
+      return {
+        note: "[The whole page was already returned in an earlier result.]",
+      };
+    }
+    const budget = Math.min(
+      Number.isFinite(maxCharacters)
+        ? Math.max(MIN_FOLLOW_UP_BUDGET, Math.trunc(maxCharacters))
+        : Infinity,
+      Services.prefs.getIntPref(PAGE_CONTENT_FOLLOW_UP_BUDGET_PREF, 5000)
+    );
+    if (
+      earlier.length >
+        Services.prefs.getIntPref(PAGE_CONTENT_FOLLOW_UPS_PREF, 1) ||
+      budget < MIN_FOLLOW_UP_BUDGET
+    ) {
+      // Chat stops offering the tool for the rest of the turn.
+      conversation._pageReadsUsedTurn = conversation.currentTurnIndex();
+      return {
+        note: "[This page was already read this turn. Answer from the earlier results.]",
+      };
+    }
+    const queries = earlier.map(result => result.query).filter(Boolean);
+    if (Array.isArray(alternateQueries)) {
+      queries.push(
+        ...alternateQueries
+          .filter(q => typeof q == "string" && q.trim())
+          .slice(0, maxAlternateQueries())
+      );
+    }
+    return {
+      ...read,
+      query: query || (queries.shift() ?? ""),
+      queries,
+      budget,
+      previous: last.coverage ?? last.text,
+    };
+  }
+
+  /**
+   * The results of earlier get_page_content calls for `url` in the current
+   * turn.
+   *
+   * @param {string} url
+   * @param {ChatConversation} conversation
+   * @returns {Array<{text: string, query: string, coverage?: PageCoverage}>}
+   */
+  static #earlierReads(url, conversation) {
+    const turn = conversation.currentTurnIndex();
+    const calls = new Map();
+    const reads = [];
+    for (const { role, turnIndex, content } of conversation.messages) {
+      if (turnIndex != turn) {
+        continue;
+      }
+      for (const call of content?.body?.tool_calls ??
+        content?.tool_calls ??
+        []) {
+        if (call.function?.name == GET_PAGE_CONTENT) {
+          calls.set(call.id, call);
+        }
+      }
+      if (
+        role != MESSAGE_ROLE.TOOL ||
+        content?.name != GET_PAGE_CONTENT ||
+        !Array.isArray(content.body)
+      ) {
+        continue;
+      }
+      let args;
+      try {
+        args = JSON.parse(calls.get(content.tool_call_id)?.function.arguments);
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(args?.url_list)) {
+        continue;
+      }
+      const index = args.url_list.indexOf(url);
+      const text = content.body[index];
+      if (typeof text == "string" && text.startsWith("Content from ")) {
+        reads.push({
+          text,
+          coverage: content.pageReads?.[index],
+          query: typeof args.query == "string" ? args.query.trim() : "",
+        });
+      }
+    }
+    return reads;
   }
 
   /**
@@ -1366,10 +1669,11 @@ export class GetPageContent {
    * @param {AbortSignal} [signal] - Cancels the extraction (and tears down any
    *   headless browser) when it aborts.
    * @param {number} [settleDelayMs] - Extra wait for headless loads.
+   * @param {?PageRead} read
    * @param {boolean} [includeMetadata]
    *
    * @returns {Promise<{ok: boolean, content: string, accessDenied?: true,
-   *   metadata?: StructuredMetadata}>}
+   *   metadata?: StructuredMetadata, coverage?: PageCoverage}>}
    *   ok is false when content is a failure description rather than page text.
    */
   static async #getPageContentsForSingleURL(
@@ -1378,6 +1682,7 @@ export class GetPageContent {
     conversation,
     signal,
     settleDelayMs,
+    read,
     includeMetadata
   ) {
     if (signal?.aborted) {
@@ -1409,6 +1714,7 @@ export class GetPageContent {
         `${sanitizeUntrustedContent(tab.label)} (${url})`,
         url,
         signal,
+        read,
         includeMetadata
       );
     }
@@ -1435,6 +1741,7 @@ export class GetPageContent {
               label,
               url,
               signal,
+              read,
               includeMetadata,
               traceId
             ),
@@ -1461,6 +1768,7 @@ export class GetPageContent {
           label,
           url,
           signal,
+          read,
           includeMetadata,
           traceId
         ),
@@ -1479,11 +1787,12 @@ export class GetPageContent {
    * @param {string} sourceUrl
    * @param {AbortSignal} [signal] - Rejects the extraction early if it aborts,
    *   which lets the headless browser hosting the read be torn down promptly.
+   * @param {?PageRead} read
    * @param {boolean} [includeMetadata]
    * @param {TraceId} [traceId] - Correlates this extraction with the enclosing
    *   headless-extractor profiler marker.
    * @returns {Promise<{ok: boolean, content: string,
-   *   metadata?: StructuredMetadata}>}
+   *   metadata?: StructuredMetadata, coverage?: PageCoverage}>}
    *  A promise resolving to a formatted string containing the page content
    *  with mode and label information, or (with ok false) a failure message
    *  if no content is available.
@@ -1494,6 +1803,7 @@ export class GetPageContent {
     label,
     sourceUrl,
     signal,
+    read,
     includeMetadata,
     traceId
   ) {
@@ -1503,7 +1813,9 @@ export class GetPageContent {
     const extraction = await raceAbort(
       pageExtractor.getText(
         {
-          sufficientLength: GetPageContent.MAX_CHARACTERS,
+          sufficientLength: read
+            ? GetPageContent.MAX_EXTRACTED_CHARACTERS
+            : GetPageContent.MAX_CHARACTERS,
           sufficientTranscriptLength: GetPageContent.MAX_TRANSCRIPT_CHARACTERS,
           cleanWhitespace: true,
           removeBoilerplate: true,
@@ -1539,9 +1851,69 @@ export class GetPageContent {
 
     const metadata = await pendingMetadata;
     signal?.throwIfAborted();
+    if (!read) {
+      return {
+        ok: true,
+        content: `Content from ${label}:\n\n${text}`,
+        ...(metadata && { metadata }),
+      };
+    }
+
+    let cancelEmbeddingDeadline;
+    let embeddingSignal;
+    const options = {
+      ...DEFAULT_PAGE_STRATEGIES,
+      strategy: read.strategy,
+      previous: read.previous,
+      queries: read.queries,
+      startAt: read.startAt,
+      maxAlternateQueries: maxAlternateQueries(),
+      embed(texts) {
+        if (!embeddingSignal) {
+          const controller = new AbortController();
+          embeddingSignal = signal
+            ? AbortSignal.any([signal, controller.signal])
+            : controller.signal;
+          cancelEmbeddingDeadline = _embeddingFunctions.startDeadline(
+            () => controller.abort(),
+            lazy.pageContentEmbeddingTimeoutMs
+          );
+        }
+        embeddingSignal.throwIfAborted();
+        return raceAbort(
+          _embeddingFunctions.embedTexts(texts, {
+            purpose: "tool-page-content:index-and-query",
+            signal: embeddingSignal,
+          }),
+          embeddingSignal
+        );
+      },
+    };
+    const startTime = ChromeUtils.now();
+    let result;
+    try {
+      result = await raceAbort(
+        readPageContent({
+          text: stripSamePageLinks(text, sourceUrl),
+          query: read.query,
+          budget: read.budget,
+          signal,
+          options,
+        }),
+        signal
+      );
+    } finally {
+      cancelEmbeddingDeadline?.();
+    }
+    ChromeUtils.addProfilerMarker(
+      "SmartWindow",
+      { startTime },
+      `Tool:get_page_content:fit(${text.length})`
+    );
     return {
       ok: true,
-      content: `Content from ${label}:\n\n${text}`,
+      content: `Content from ${label}:\n\n${result.content}`,
+      coverage: result.coverage,
       ...(metadata && { metadata }),
     };
   }

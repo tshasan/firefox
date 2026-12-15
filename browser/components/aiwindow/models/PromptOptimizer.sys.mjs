@@ -19,6 +19,8 @@
  * ===================================================================
  */
 
+import { isFollowUpRead } from "moz-src:///browser/components/aiwindow/models/PageContentChunker.sys.mjs";
+
 /**
  * Scans the conversation history, tracks the latest fetch for each URL, and
  * replaces older redundant page content with a lightweight placeholder.
@@ -29,11 +31,18 @@
  * the requested `url_list` arguments.
  *
  * @param {Array<object>} messages - The caller-owned history array, compacted in place.
+ * @param {Array<object>} history - Stored messages, including local read coverage.
  * @returns {Array<object>} The same array, with compacted get_page_content payloads.
  */
-function deduplicatePageContent(messages) {
+function deduplicatePageContent(messages, history) {
+  const coverage = new Map();
+  for (const { content } of history) {
+    if (content?.pageReads) {
+      coverage.set(content.tool_call_id, content.pageReads);
+    }
+  }
   const callIdToUrls = new Map();
-  const urlToLatestCallId = new Map();
+  const urlToCallIds = new Map();
   const pageContents = new Map();
 
   // PASS 1: Match the Assistant's requests to completed page-content responses.
@@ -76,10 +85,18 @@ function deduplicatePageContent(messages) {
             contentArray.length === requestedUrls.length
           ) {
             pageContents.set(msg, contentArray);
-            // Continually overwrite to guarantee we only store the LATEST ID for each URL
+            // A fresh read replaces a URL's earlier results. A follow-up
+            // skips those passages and still needs them in the prompt.
             contentArray.forEach((textContent, index) => {
               if (typeof textContent === "string" && textContent.trim()) {
-                urlToLatestCallId.set(requestedUrls[index], msg.tool_call_id);
+                const url = requestedUrls[index];
+                const read = coverage.get(msg.tool_call_id)?.[index];
+                const continues =
+                  read?.continues ?? isFollowUpRead(textContent);
+                if (!urlToCallIds.has(url) || !continues) {
+                  urlToCallIds.set(url, new Set());
+                }
+                urlToCallIds.get(url).add(msg.tool_call_id);
               }
             });
           }
@@ -100,12 +117,9 @@ function deduplicatePageContent(messages) {
       // Relies on the assumption that contentArray[index] maps perfectly to requestedUrls[index]
       const url = requestedUrls[index];
 
-      // If we tracked this URL, and this tool_call_id is NOT the newest one, drop the heavy text
-      if (
-        url &&
-        urlToLatestCallId.has(url) &&
-        urlToLatestCallId.get(url) !== msg.tool_call_id
-      ) {
+      // If we tracked this URL and no longer need this read, drop the heavy text
+      const keptReads = urlToCallIds.get(url);
+      if (url && keptReads && !keptReads.has(msg.tool_call_id)) {
         return `[System Note: Content omitted for ${url}. A fresher read occurs later in context.]`;
       }
 
@@ -129,12 +143,13 @@ function deduplicatePageContent(messages) {
  * must be replaced rather than mutated.
  *
  * @param {Array<object>} rawMessages - A caller-owned wire-format history array.
+ * @param {Array<object>} [history] - Source messages before wire serialization.
  * @returns {Array<object>} The optimized array ready to be sent to the LLM API.
  */
-export function compactMessages(rawMessages) {
+export function compactMessages(rawMessages, history = []) {
   try {
     // Stage 1: Deduplication (Always runs, zero semantic loss)
-    let compactedMessages = deduplicatePageContent(rawMessages);
+    let compactedMessages = deduplicatePageContent(rawMessages, history);
 
     // Future stages (Threshold checking, proportional shaving) will be injected here
 

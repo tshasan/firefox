@@ -1755,3 +1755,222 @@ add_task(
     );
   }
 );
+
+/**
+ * Capture the model request at the engine boundary, as in
+ * MockEngineManager.captureRequest.
+ */
+add_task(async function test_Chat_get_page_content_follow_up_through_chat() {
+  const sb = sinon.createSandbox();
+  const pageUrl = "https://example.com/long";
+  const firstFact = "Heliotrope calibration takes twelve minutes.";
+  const followUpFact = "The walrus ledger opened in 1998.";
+  Services.prefs.setBoolPref(
+    "browser.smartwindow.pageContent.chunking.enabled",
+    true
+  );
+  try {
+    const text = [
+      "Long page",
+      firstFact,
+      ...Array.from(
+        { length: 400 },
+        (_, i) =>
+          `Part ${i} talks about topic ${i % 7} at some length, adding filler words to the page.`
+      ),
+      followUpFact,
+    ].join("\n");
+    sb.stub(GetPageContent, "getTabWithURL").returns({
+      label: "Long page",
+      linkedBrowser: {
+        browsingContext: {
+          currentWindowContext: {
+            getActor: async () => ({
+              getText: async () => ({ text, links: [] }),
+            }),
+          },
+        },
+      },
+    });
+    const read = (id, query) => ({
+      toolCalls: [
+        {
+          id,
+          type: "function",
+          function: {
+            name: "get_page_content",
+            arguments: JSON.stringify({ url_list: [pageUrl], query }),
+          },
+        },
+      ],
+    });
+    const capturedArgs = [];
+    const engine = makeScriptedEngine(
+      [
+        [read("call_read_1", "heliotrope calibration")],
+        [read("call_read_2", "walrus ledger")],
+        [{ text: "Done." }],
+      ],
+      capturedArgs
+    );
+    sb.stub(AuthProvider, "getToken").resolves("mock_token");
+
+    const conversation = new ChatConversation({
+      title: "follow-up",
+      description: "",
+      pageUrl: new URL(pageUrl),
+      pageMeta: {},
+    });
+    conversation.addUserMessage("When did the ledger open?", pageUrl, 0);
+    conversation.addAssistantMessage("text", "");
+    setupConversationForChat(conversation, {
+      model: TEST_MODEL,
+      engine,
+    });
+    await Chat.fetchWithHistory({ conversation });
+
+    const reads = conversation.messages
+      .filter(m => m.role === MESSAGE_ROLE.TOOL)
+      .map(m => m.content.body[0]);
+    Assert.equal(reads.length, 2);
+    Assert.stringContains(reads[0], "[This page has");
+    Assert.stringContains(
+      reads[1],
+      "[More of this page",
+      "The second read of the page in a turn is a follow-up."
+    );
+    Assert.stringContains(
+      reads[1],
+      followUpFact,
+      "The follow-up finds the ledger date."
+    );
+    Assert.ok(
+      !reads[1].includes(firstFact),
+      "The follow-up skips the first fact."
+    );
+
+    Assert.equal(capturedArgs.length, 3, "The model receives a continuation.");
+    const modelReads = capturedArgs[2].filter(
+      message => message.role === "tool"
+    );
+    Assert.deepEqual(
+      modelReads.map(message => message.tool_call_id),
+      ["call_read_1", "call_read_2"],
+      "The continuation includes both tool results."
+    );
+    Assert.stringContains(
+      modelReads[0].content,
+      firstFact,
+      "The model still receives the first read's evidence."
+    );
+    Assert.stringContains(
+      modelReads[1].content,
+      followUpFact,
+      "The model also receives the follow-up evidence."
+    );
+    Assert.ok(
+      !JSON.stringify(modelReads).includes("snapshot"),
+      "Page coverage stays out of model requests."
+    );
+  } finally {
+    Services.prefs.clearUserPref(
+      "browser.smartwindow.pageContent.chunking.enabled"
+    );
+    sb.restore();
+  }
+});
+
+add_task(async function test_Chat_stops_offering_page_reads_after_limit() {
+  const sb = sinon.createSandbox();
+  const pageUrl = "https://example.com/long";
+  const otherUrl = "https://example.com/other";
+  Services.prefs.setBoolPref(
+    "browser.smartwindow.pageContent.chunking.enabled",
+    true
+  );
+  try {
+    const text = Array.from(
+      { length: 400 },
+      (_, i) =>
+        `Part ${i} talks about topic ${i % 7} at some length, adding filler words to the page.`
+    ).join("\n");
+    sb.stub(GetPageContent, "getTabWithURL").returns({
+      label: "Long page",
+      linkedBrowser: {
+        browsingContext: {
+          currentWindowContext: {
+            getActor: async () => ({
+              getText: async () => ({ text, links: [] }),
+            }),
+          },
+        },
+      },
+    });
+    const offered = [];
+    const fakeEngine = {
+      runWithGenerator({ tools }) {
+        const names = tools.map(t => t.function?.name);
+        offered.push(names.includes("get_page_content"));
+        const call = offered.length;
+        async function* gen() {
+          if (names.includes("get_page_content") && call <= 4) {
+            yield {
+              toolCalls: [
+                {
+                  id: `call_read_${call}`,
+                  type: "function",
+                  function: {
+                    name: "get_page_content",
+                    arguments: JSON.stringify({
+                      url_list: [call == 2 ? otherUrl : pageUrl],
+                      query: `topic ${call}`,
+                    }),
+                  },
+                },
+              ],
+            };
+          } else {
+            yield { text: "Done." };
+          }
+        }
+        return gen();
+      },
+      getConfig() {
+        return {};
+      },
+    };
+    sb.stub(AuthProvider, "getToken").resolves("mock_token");
+
+    const conversation = new ChatConversation({
+      title: "limit",
+      description: "",
+      pageUrl: new URL(pageUrl),
+      pageMeta: {},
+    });
+    conversation.addUserMessage("Tell me everything.", pageUrl, 0);
+    conversation.addAssistantMessage("text", "");
+    setupConversationForChat(conversation, {
+      model: TEST_MODEL,
+      engine: fakeEngine,
+    });
+    await Chat.fetchWithHistory({ conversation });
+
+    Assert.deepEqual(
+      offered,
+      [true, true, true, true, false],
+      "Reads count per URL. Refusing a read disables the tool for the rest of the turn."
+    );
+    const reads = conversation.messages.filter(
+      m => m.role === MESSAGE_ROLE.TOOL
+    );
+    Assert.stringContains(reads[1].content.body[0], otherUrl);
+    Assert.stringContains(reads[2].content.body[0], "[More of this page");
+    Assert.stringContains(reads[3].content.body[0], "already read this turn");
+    Assert.equal(getLastAssistantResponse(conversation).content.body, "Done.");
+  } finally {
+    Services.prefs.clearUserPref(
+      "browser.smartwindow.pageContent.chunking.enabled"
+    );
+    sb.restore();
+  }
+});
