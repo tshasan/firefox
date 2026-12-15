@@ -298,3 +298,46 @@ add_task(async function test_granular_failsafe_bad_json() {
     "Optimizer should skip malformed tools and return the array structurally intact."
   );
 });
+
+add_task(async function test_repeated_read_keeps_the_original_content() {
+  const { PAGE_ALREADY_READ } = ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs"
+  );
+  const url = "https://example.com/long";
+  const read = (id, text) => [
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [
+        {
+          id,
+          type: "function",
+          function: {
+            name: "get_page_content",
+            arguments: JSON.stringify({ url_list: [url] }),
+          },
+        },
+      ],
+    },
+    {
+      role: "tool",
+      name: "get_page_content",
+      tool_call_id: id,
+      content: JSON.stringify([text]),
+    },
+  ];
+  const messages = [
+    ...read("call_1", "Original evidence"),
+    ...read("call_2", PAGE_ALREADY_READ),
+  ];
+  const optimized = compactMessages(structuredClone(messages));
+  Assert.stringContains(optimized[1].content, "Original evidence");
+  Assert.deepEqual(JSON.parse(optimized[3].content), [PAGE_ALREADY_READ]);
+  const fresh = compactMessages([
+    ...messages,
+    { role: "user", content: "What has changed?" },
+    ...read("call_3", "Current evidence"),
+  ]);
+  Assert.stringContains(fresh[1].content, "Content omitted");
+  Assert.stringContains(fresh[6].content, "Current evidence");
+});

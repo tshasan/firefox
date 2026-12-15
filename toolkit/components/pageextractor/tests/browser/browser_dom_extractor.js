@@ -1125,6 +1125,64 @@ add_task(async function test_canvas_snapshot_with_text_extraction() {
   return cleanup();
 });
 
+add_task(async function test_dom_extractor_can_include_code() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { getPageExtractor, cleanup } = await html`
+    <article>
+      <p>Use this <a href="https://example.com/manual">build command</a>.</p>
+      <pre><code>build --legacy</code></pre>
+      <pre hidden><code>hidden command</code></pre>
+    </article>
+  `;
+  try {
+    const extractor = getPageExtractor();
+    const result = await extractor.getText({
+      includeCode: true,
+      omitLinkTargets: true,
+    });
+    Assert.stringContains(result.text, "Use this build command.");
+    Assert.deepEqual(result.links, ["https://example.com/manual"]);
+    Assert.stringContains(result.text, "build --legacy");
+    Assert.ok(!result.text.includes("hidden command"));
+    const normal = await extractor.getText();
+    Assert.stringContains(
+      normal.text,
+      "[build command](https://example.com/manual)"
+    );
+    Assert.ok(
+      !normal.text.includes("build --legacy"),
+      "The option is per read."
+    );
+  } finally {
+    await cleanup();
+  }
+});
+
+add_task(async function test_dom_extractor_limits_a_single_block() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { getPageExtractor, cleanup } = await html`
+    <pre><code>build🙂verbose output</code></pre>
+  `;
+  try {
+    const extractor = getPageExtractor();
+    const options = { includeCode: true, sufficientLength: 6 };
+    const clipped = await extractor.getText({ ...options, maxTextLength: 6 });
+    Assert.equal(
+      clipped.text,
+      "build",
+      "The hard limit keeps code points intact."
+    );
+    const normal = await extractor.getText(options);
+    Assert.equal(
+      normal.text,
+      "build🙂verbose output",
+      "A soft limit preserves the block."
+    );
+  } finally {
+    await cleanup();
+  }
+});
+
 // useSimpleText
 
 add_task(async function test_dom_extractor_simple_text_anchors() {

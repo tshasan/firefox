@@ -12,9 +12,10 @@ const { SYSTEM_PROMPT_TYPE, MESSAGE_ROLE } = ChromeUtils.importESModule(
 const { Chat, executeToolByName } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/Chat.sys.mjs"
 );
-const { RunSearch, GetPageContent, toolFns } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
-);
+const { RunSearch, GetPageContent, PAGE_CONTENT_CHUNKING_PREF, toolFns } =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
+  );
 const { AuthProvider } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs"
 );
@@ -1755,3 +1756,182 @@ add_task(
     );
   }
 );
+
+function stubPageTab(sb, getText) {
+  return sb.stub(GetPageContent, "getTabWithURL").returns({
+    label: "Example",
+    linkedBrowser: {
+      browsingContext: {
+        currentWindowContext: { getActor: async () => ({ getText }) },
+      },
+    },
+  });
+}
+
+add_task(async function test_duplicate_page_results_follow_the_first_read() {
+  const sb = sinon.createSandbox();
+  Services.prefs.setBoolPref(PAGE_CONTENT_CHUNKING_PREF, true);
+  try {
+    const url = "https://example.com/duplicate";
+    const params = { url_list: [url, url] };
+    const conversation = new ChatConversation({
+      title: "",
+      description: "",
+      pageUrl: new URL(url),
+      pageMeta: {},
+    });
+    conversation.addUserMessage("Read this page.");
+    const getText = sb.stub().resolves(null);
+    const tab = stubPageTab(sb, getText);
+
+    const failed = await GetPageContent.getPageContent(params, conversation, {
+      oncePerTurn: true,
+    });
+    Assert.equal(getText.callCount, 1);
+    Assert.ok(!failed[0].ok);
+    Assert.deepEqual(
+      failed[1],
+      failed[0],
+      "Both slots report the same failure."
+    );
+
+    getText.resolves({ text: "Page is ready.", links: [] });
+    const standalone = await GetPageContent.getPageContentText(
+      params,
+      conversation
+    );
+    Assert.equal(getText.callCount, 2);
+    Assert.stringContains(standalone[0], "Page is ready.");
+    Assert.equal(
+      standalone[1],
+      standalone[0],
+      "Standalone callers get the full text in both slots."
+    );
+
+    conversation.securityProperties.commit();
+    tab.returns(null);
+    const blocked = "https://example.org/unmentioned";
+    const denied = await GetPageContent.getPageContent(
+      { url_list: [blocked, blocked] },
+      conversation,
+      { oncePerTurn: true }
+    );
+    Assert.ok(!denied[0].ok && denied[0].accessDenied);
+    Assert.deepEqual(denied[1], denied[0], "The duplicate retains the denial.");
+  } finally {
+    Services.prefs.clearUserPref(PAGE_CONTENT_CHUNKING_PREF);
+    sb.restore();
+  }
+});
+
+add_task(async function test_page_read_bounds_oversized_actor_results() {
+  const sb = sinon.createSandbox();
+  Services.prefs.setBoolPref(PAGE_CONTENT_CHUNKING_PREF, true);
+  try {
+    const url = "https://example.com/oversized";
+    const conversation = new ChatConversation({ pageUrl: new URL(url) });
+    conversation.addUserMessage("Find the final paragraph.");
+    const getText = sb.stub().callsFake(async ({ sufficientLength }) => ({
+      text: "x".repeat(sufficientLength - 1) + "🙂final paragraph",
+      links: [],
+    }));
+    stubPageTab(sb, getText);
+
+    const [result] = await GetPageContent.getPageContent(
+      { url_list: [url] },
+      conversation
+    );
+    Assert.ok(result.ok);
+    Assert.ok(result.content.isWellFormed());
+    Assert.ok(!result.content.includes("final paragraph"));
+    Assert.stringContains(result.content, "599999 characters");
+  } finally {
+    Services.prefs.clearUserPref(PAGE_CONTENT_CHUNKING_PREF);
+    sb.restore();
+  }
+});
+
+add_task(async function test_Chat_reads_each_page_once_per_turn() {
+  const sb = sinon.createSandbox();
+  const pageUrl = "https://example.com/long";
+  const otherUrl = "https://example.com/other";
+  Services.prefs.setBoolPref(PAGE_CONTENT_CHUNKING_PREF, true);
+  try {
+    const fact = "Heliotrope calibration takes twelve minutes.";
+    const getText = sb.stub().resolves({ text: fact, links: [] });
+    stubPageTab(sb, getText);
+    sb.stub(AuthProvider, "getToken").resolves("mock_token");
+    const read = (id, ...urls) => ({
+      toolCalls: [
+        {
+          id,
+          type: "function",
+          function: {
+            name: "get_page_content",
+            arguments: JSON.stringify({ url_list: urls, query: "calibration" }),
+          },
+        },
+      ],
+    });
+    const capturedArgs = [];
+    const engine = makeScriptedEngine(
+      [
+        [read("first", pageUrl, pageUrl)],
+        [read("mixed", pageUrl, otherUrl)],
+        [read("repeat", pageUrl)],
+        [read("third", "https://example.com/third")],
+        [read("again", pageUrl)],
+        [read("loop", pageUrl)],
+        [{ text: "Twelve minutes." }],
+        [read("updated", pageUrl)],
+        [{ text: "Ten minutes." }],
+      ],
+      capturedArgs
+    );
+    const run = sb.spy(engine, "runWithGenerator");
+    const conversation = new ChatConversation({
+      title: "page read",
+      description: "",
+      pageUrl: new URL(pageUrl),
+      pageMeta: {},
+    });
+    setupConversationForChat(conversation, { model: TEST_MODEL, engine });
+    conversation.addUserMessage("How long does calibration take?");
+    conversation.addAssistantMessage("text", "");
+    await Chat.fetchWithHistory({ conversation });
+
+    Assert.equal(getText.callCount, 3, "Only distinct URLs are extracted.");
+    const reads = capturedArgs[6].filter(message => message.role === "tool");
+    const [first, duplicate] = JSON.parse(reads[0].content);
+    Assert.stringContains(
+      first,
+      fact,
+      "The original evidence stays in the prompt."
+    );
+    Assert.stringContains(duplicate, "already read this turn");
+    const [repeated, other] = JSON.parse(reads[1].content);
+    Assert.stringContains(repeated, "already read this turn");
+    Assert.stringContains(other, fact);
+    Assert.stringContains(reads[3].content, fact);
+    Assert.stringContains(reads[2].content, "already read this turn");
+
+    getText.resolves({ text: "Calibration now takes ten minutes.", links: [] });
+    conversation.addUserMessage("What does the page say now?");
+    conversation.addAssistantMessage("text", "");
+    await Chat.fetchWithHistory({ conversation });
+    Assert.equal(getText.callCount, 4);
+    Assert.stringContains(JSON.stringify(capturedArgs[8]), "ten minutes");
+    Assert.deepEqual(
+      run
+        .getCalls()
+        .map(({ args }) =>
+          args[0].tools.some(t => t.function.name === "get_page_content")
+        ),
+      [true, true, true, true, true, true, false, true, true],
+      "Only consecutive requests with no new pages stop further reads."
+    );
+  } finally {
+    Services.prefs.clearUserPref(PAGE_CONTENT_CHUNKING_PREF);
+    sb.restore();
+  }
+});

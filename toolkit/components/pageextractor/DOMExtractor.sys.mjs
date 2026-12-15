@@ -169,6 +169,10 @@ class ExtractionContext {
     return this.#strategy.name;
   }
 
+  get includeCode() {
+    return this.#options.includeCode ?? false;
+  }
+
   /**
    * Returns true if the element should be filtered based on current site strategy.
    *
@@ -383,15 +387,13 @@ class ExtractionContext {
    * @returns {boolean}
    */
   shouldStopExtraction() {
-    const { sufficientLength } = this.#options;
-
-    const length = this.#textContent.length + this.#linkTargetAdjustment;
-
-    if (sufficientLength !== undefined && length >= sufficientLength) {
-      return true;
-    }
-
-    return false;
+    const { sufficientLength, maxTextLength } = this.#options;
+    const length = this.#textContent.length;
+    return (
+      (maxTextLength !== undefined && length >= maxTextLength) ||
+      (sufficientLength !== undefined &&
+        length + this.#linkTargetAdjustment >= sufficientLength)
+    );
   }
 
   /**
@@ -646,6 +648,9 @@ class ExtractionContext {
    * @returns {string}
    */
   #markdownLink(text, url) {
+    if (this.#options.omitLinkTargets) {
+      return text;
+    }
     const link = escapeMarkdownLink(text, url);
     // The text's brackets are escaped, so the first "](" ends the text.
     const targetLength = link.length - link.indexOf("](") - 1;
@@ -751,7 +756,7 @@ export function extractTextFromDOM(document, rootNode, options) {
     : context.textContent.trim();
 
   return {
-    text,
+    text: truncateText(text, options.maxTextLength),
     links: context.links,
     canvases: context.canvases,
     siteStrategy: context.siteStrategy,
@@ -759,12 +764,21 @@ export function extractTextFromDOM(document, rootNode, options) {
 }
 
 /**
+ * @param {string} text
+ * @param {number} [limit]
+ * @returns {string} The prefix up to the limit without splitting a surrogate pair.
+ */
+export function truncateText(text, limit) {
+  if (limit === undefined || text.length <= limit) {
+    return text;
+  }
+  return text.slice(0, Math.max(0, limit)).replace(/[\uD800-\uDBFF]$/, "");
+}
+
+/**
  * Tags excluded from text extraction.
  */
 const CONTENT_EXCLUDED_TAGS = new Set([
-  // TODO - We should add this and write some tests.
-  "CODE",
-
   // The following are deprecated tags.
   "DIR",
   "APPLET",
@@ -795,6 +809,7 @@ const CONTENT_EXCLUDED_TAGS = new Set([
 ]);
 
 const CONTENT_EXCLUDED_NODE_SELECTOR = [...CONTENT_EXCLUDED_TAGS].join(",");
+const DEFAULT_EXCLUDED_NODE_SELECTOR = `CODE,${CONTENT_EXCLUDED_NODE_SELECTOR}`;
 
 /**
  * Get the ShadowRoot from the chrome-only openOrClosedShadowRoot API.
@@ -885,13 +900,15 @@ function determineBlockStatus(node, context) {
     return NodeFilter.FILTER_ACCEPT;
   }
 
-  if (isExcludedNode(node)) {
-    // This is an explicit.
+  if (isExcludedNode(node, context.includeCode)) {
     return NodeFilter.FILTER_REJECT;
   }
 
+  const excluded = context.includeCode
+    ? CONTENT_EXCLUDED_NODE_SELECTOR
+    : DEFAULT_EXCLUDED_NODE_SELECTOR;
   if (
-    containsExcludedNode(node, CONTENT_EXCLUDED_NODE_SELECTOR) &&
+    containsExcludedNode(node, excluded) &&
     !hasNonWhitespaceTextNodes(node)
   ) {
     // Skip this node, and dig deeper into its tree to cut off smaller pieces to extract.
@@ -1076,8 +1093,9 @@ function isNodeHidden(node) {
 
 /**
  * @param {Node} node
+ * @param {boolean} includeCode
  */
-function isExcludedNode(node) {
+function isExcludedNode(node, includeCode) {
   // Property access be expensive, so destructure required properties so they are
   // not accessed multiple times.
   const { nodeType } = node;
@@ -1092,15 +1110,9 @@ function isExcludedNode(node) {
     return true;
   }
 
-  const { nodeName } = element;
-
-  if (CONTENT_EXCLUDED_TAGS.has(nodeName.toUpperCase())) {
-    // SVG tags can be lowercased, so ensure everything is uppercased.
-    // This is an excluded tag.
-    return true;
-  }
-
-  return false;
+  // SVG tags can be lowercased, so ensure everything is uppercased.
+  const tag = element.nodeName.toUpperCase();
+  return CONTENT_EXCLUDED_TAGS.has(tag) || (!includeCode && tag === "CODE");
 }
 
 /**

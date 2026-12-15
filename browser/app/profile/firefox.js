@@ -2491,6 +2491,7 @@ pref("browser.smartwindow.auth.guest.token", "");
 pref("browser.smartwindow.tos.consentTime", 0);
 pref("browser.smartwindow.apiKey", "");
 pref("browser.smartwindow.model", "");
+pref("browser.smartwindow.pageContent.chunking.enabled", false);
 pref("browser.smartwindow.memories.generateFromHistory", true);
 pref("browser.smartwindow.memories.generateFromConversation", true);
 pref("browser.smartwindow.memories.hasSeenMemories", false);

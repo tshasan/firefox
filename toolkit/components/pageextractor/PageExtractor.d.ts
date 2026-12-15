@@ -9,6 +9,8 @@ export type GetTextOptions = Partial<{
   // Link URLs count as a fixed length, so the text can be longer or shorter
   // than this.
   sufficientLength: number;
+  // Hard limit on DOM text, even when a single block exceeds it.
+  maxTextLength: number;
   // The same as sufficientLength, but for a video transcript that replaces the
   // page content, e.g. on YouTube. Falls back to sufficientLength when unset.
   sufficientTranscriptLength: number;
@@ -27,6 +29,10 @@ export type GetTextOptions = Partial<{
   // Make two attempts to extract the text content. First prefer reader mode for the
   // content as it will remove boilerplate, but then fall back to the DOMExtractor.
   removeBoilerplate: boolean;
+  // Include code blocks in the extracted text.
+  includeCode: boolean;
+  // Keep anchor labels and whitespace intact. Targets remain available in links.
+  omitLinkTargets: boolean;
   // A test-only option for forcing this behavior.
   _forceRemoveBoilerplate: boolean;
   // The URL of the page being extracted. Used to apply custom extraction strategies for specific sites.

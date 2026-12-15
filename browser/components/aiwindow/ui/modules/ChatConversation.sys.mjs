@@ -88,6 +88,50 @@ const RESTORABLE_ROLES = [...CHAT_ROLES, MESSAGE_ROLE.TOOL];
 const NO_PAGE_CONTEXT = "No page context is available for this message.";
 
 let _savedLoadPromptDescriptor = null;
+// After a refused page read, Qwen can emit a call before its answer. Limit
+// removal to leading calls so examples in the answer are preserved.
+const LEADING_TOOL_CALL =
+  /^(?:[ \t]*\r?\n)* {0,3}<tool_call>([\s\S]*?)<\/tool_call>[ \t]*(?:\r?\n|$)/;
+const LEADING_PAGE_FUNCTION =
+  /^(?:[ \t]*\r?\n)* {0,3}<function=get_page_content>\s*(?:<parameter=\w+>(?:(?!<\/?(?:parameter|function)\b)[\s\S])*<\/parameter>\s*)+<\/function>(?:\s*<\/tool_call>)?[ \t]*(?:\r?\n|$)/;
+
+/**
+ * @param {string} text
+ * @returns {string} The text without leading page tool calls.
+ */
+export function stripLeakedToolCalls(text) {
+  let remaining = text;
+  while (remaining) {
+    const wrapped = LEADING_TOOL_CALL.exec(remaining);
+    if (wrapped) {
+      const body = wrapped[1].trim();
+      if (LEADING_PAGE_FUNCTION.exec(body)?.[0] != body) {
+        try {
+          const call = JSON.parse(body);
+          if (
+            call?.name != "get_page_content" ||
+            !call.arguments ||
+            typeof call.arguments != "object" ||
+            Array.isArray(call.arguments)
+          ) {
+            break;
+          }
+        } catch {
+          break;
+        }
+      }
+      remaining = remaining.slice(wrapped[0].length);
+    } else {
+      const call = LEADING_PAGE_FUNCTION.exec(remaining);
+      if (!call) {
+        break;
+      }
+      remaining = remaining.slice(call[0].length);
+    }
+  }
+  return remaining == text ? text : remaining.replace(/^(?:[ \t]*\r?\n)+/, "");
+}
+
 export function _setLoadPromptForTesting(fn) {
   if (fn !== null) {
     _savedLoadPromptDescriptor = Object.getOwnPropertyDescriptor(
@@ -165,6 +209,14 @@ export class ChatConversation extends Conversation {
    * @type {UrlTokenizer}
    */
   urlTokenizer = null;
+
+  /**
+   * Chat stops offering get_page_content for this turn after consecutive
+   * requests that only repeat earlier page reads.
+   *
+   * @type {?number}
+   */
+  _pageReadsUsedTurn = null;
 
   /**
    * Conversation-level pool of history results keyed by URL, accumulated across
@@ -404,6 +456,11 @@ export class ChatConversation extends Conversation {
       // Expand URL tokens and remove any hallucinated ones.
       if (this.urlTokenizer.urlToToken.size) {
         result.currentMessage.content.body = stripUnresolvedUrlTokens(
+          result.currentMessage.content.body
+        );
+      }
+      if (this._pageReadsUsedTurn === this.currentTurnIndex()) {
+        result.currentMessage.content.body = stripLeakedToolCalls(
           result.currentMessage.content.body
         );
       }
@@ -960,6 +1017,8 @@ export class ChatConversation extends Conversation {
       throw err;
     }
     this.#pendingCitationUrls.clear();
+    // The retried turn gets the same index and may read pages again.
+    this._pageReadsUsedTurn = null;
     // splice() bypasses our setter; refresh branch-tip manually.
     this.#updateActiveBranchTipMessageId();
     return removed;

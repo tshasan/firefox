@@ -14,6 +14,8 @@ import {
   GET_OPEN_TABS,
   SEARCH_BROWSING_HISTORY,
   GET_PAGE_CONTENT,
+  getPageContentToolConfigChunked,
+  PAGE_CONTENT_CHUNKING_PREF,
   RUN_SEARCH,
   GET_USER_MEMORIES,
   GET_NAVIGATION_INFO,
@@ -32,7 +34,10 @@ import {
   runSearchTheWeb,
 } from "moz-src:///browser/components/aiwindow/models/search/SearchWorkflow.sys.mjs";
 
-import { expandUrlTokensInToolParams } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
+import {
+  expandUrlTokensInToolParams,
+  PAGE_ALREADY_READ,
+} from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
 import { runLLMaJTelemetry } from "moz-src:///browser/components/aiwindow/models/TelemetryUtils.sys.mjs";
 import { getSmartPageName } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -130,12 +135,14 @@ export async function executeToolByName(
       const pages = await GetPageContent.getPageContent(
         {
           ...toolParams,
+          signal,
           includeMetadata: Services.prefs.getBoolPref(
             "browser.smartwindow.pageMetadata.enabled",
             false
           ),
         },
-        conversation
+        conversation,
+        { oncePerTurn: true }
       );
       result = pages.map(({ content, metadata }) => {
         const described = metadata && describePageMetadata(metadata);
@@ -374,6 +381,13 @@ function filterFeatureGatedTools(tools) {
       };
     });
   }
+  if (Services.prefs.getBoolPref(PAGE_CONTENT_CHUNKING_PREF, false)) {
+    filtered = filtered.map(t =>
+      t.function?.name === GET_PAGE_CONTENT
+        ? getPageContentToolConfigChunked()
+        : t
+    );
+  }
   return filtered;
 }
 
@@ -587,6 +601,7 @@ Object.assign(Chat, {
     // later requests offer it no tool calls.
     beginSearchTheWebRequest(conversation);
     let mustAnswer = false;
+    let previousReadWasDuplicate = false;
 
     const streamModelResponse = () => {
       const snapshot = conversation.compactChatCompletions();
@@ -595,7 +610,10 @@ Object.assign(Chat, {
         streamOptions: { enabled: true },
         token,
         chatId: conversation.id,
-        tools: chatToolsConfig,
+        tools:
+          conversation._pageReadsUsedTurn === currentTurn
+            ? chatToolsConfig.filter(t => t.function?.name !== GET_PAGE_CONTENT)
+            : chatToolsConfig,
         args: snapshot,
         inferenceParams: { tool_choice: mustAnswer ? "none" : "auto" },
         signal,
@@ -1089,6 +1107,20 @@ Object.assign(Chat, {
 
         return null;
       }
+
+      // Keep the tool available for new URLs unless the model ignores a
+      // duplicate-only result and repeats it on the next request.
+      const onlyDuplicates = [...toolMessages.values()].every(
+        ({ content: { name, body } }) =>
+          name === GET_PAGE_CONTENT &&
+          Array.isArray(body) &&
+          body.length &&
+          body.every(page => page === PAGE_ALREADY_READ)
+      );
+      if (onlyDuplicates && previousReadWasDuplicate) {
+        conversation._pageReadsUsedTurn = currentTurn;
+      }
+      previousReadWasDuplicate = onlyDuplicates;
     }
   },
 });

@@ -17,6 +17,9 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 // in the places database for a single places database used as an example.
 const MAX_METADATA_LENGTH = 100;
 
+export const PAGE_ALREADY_READ =
+  "[This page was already read this turn. Answer from the earlier result.]";
+
 const lazy = XPCOMUtils.declareLazy({
   getSmartPageName:
     "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs",
@@ -481,13 +484,19 @@ export function replaceUrlsWithTokens(conversation, messages) {
         msg.content = tokenizeUrls(msg.content);
       }
       if (Array.isArray(msg.tool_calls)) {
-        for (const toolCall of msg.tool_calls) {
-          if (typeof toolCall.function?.arguments === "string") {
-            toolCall.function.arguments = tokenizeUrls(
-              toolCall.function.arguments
-            );
-          }
-        }
+        // The tool calls are shared with the stored conversation, which keeps
+        // full URLs, so replace them instead of changing them.
+        msg.tool_calls = msg.tool_calls.map(toolCall =>
+          typeof toolCall.function?.arguments === "string"
+            ? {
+                ...toolCall,
+                function: {
+                  ...toolCall.function,
+                  arguments: tokenizeUrls(toolCall.function.arguments),
+                },
+              }
+            : toolCall
+        );
       }
     }
   }

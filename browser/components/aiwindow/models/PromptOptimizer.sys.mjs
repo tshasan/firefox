@@ -19,6 +19,8 @@
  * ===================================================================
  */
 
+import { PAGE_ALREADY_READ } from "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs";
+
 /**
  * Scans the conversation history, tracks the latest fetch for each URL, and
  * replaces older redundant page content with a lightweight placeholder.
@@ -78,7 +80,11 @@ function deduplicatePageContent(messages) {
             pageContents.set(msg, contentArray);
             // Continually overwrite to guarantee we only store the LATEST ID for each URL
             contentArray.forEach((textContent, index) => {
-              if (typeof textContent === "string" && textContent.trim()) {
+              if (
+                typeof textContent === "string" &&
+                textContent.trim() &&
+                textContent != PAGE_ALREADY_READ
+              ) {
                 urlToLatestCallId.set(requestedUrls[index], msg.tool_call_id);
               }
             });
@@ -103,6 +109,7 @@ function deduplicatePageContent(messages) {
       // If we tracked this URL, and this tool_call_id is NOT the newest one, drop the heavy text
       if (
         url &&
+        textContent !== PAGE_ALREADY_READ &&
         urlToLatestCallId.has(url) &&
         urlToLatestCallId.get(url) !== msg.tool_call_id
       ) {
