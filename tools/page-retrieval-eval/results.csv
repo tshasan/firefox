@@ -1,0 +1,208 @@
+Set,Site,Question,Method,Evidence in extraction,Evidence returned,Lookup ms,Result tokens (o200k_base),Tool definition tokens (o200k_base),URL
+First 45,Gutenberg · Alice,What was in the jar Alice took while falling?,Florian,yes,yes,63.3,4714,629,https://www.gutenberg.org/files/11/11-h/11-h.htm
+First 45,Gutenberg · Alice,What was in the jar Alice took while falling?,Patch,yes,yes,72.23,5021,229,https://www.gutenberg.org/files/11/11-h/11-h.htm
+First 45,Gutenberg · Alice,What was in the jar Alice took while falling?,Selective retry,yes,yes,38.58,5021,229,https://www.gutenberg.org/files/11/11-h/11-h.htm
+First 45,Gutenberg · Alice,Why is it always tea-time at the Hatter's table?,Florian,yes,yes,32.59,4582,629,https://www.gutenberg.org/files/11/11-h/11-h.htm
+First 45,Gutenberg · Alice,Why is it always tea-time at the Hatter's table?,Patch,yes,yes,24.9,5132,229,https://www.gutenberg.org/files/11/11-h/11-h.htm
+First 45,Gutenberg · Alice,Why is it always tea-time at the Hatter's table?,Selective retry,yes,yes,25.2,5132,229,https://www.gutenberg.org/files/11/11-h/11-h.htm
+First 45,Gutenberg · Alice,What order does the Queen want at the trial?,Florian,yes,no,30.55,4659,629,https://www.gutenberg.org/files/11/11-h/11-h.htm
+First 45,Gutenberg · Alice,What order does the Queen want at the trial?,Patch,yes,no,26.39,5091,229,https://www.gutenberg.org/files/11/11-h/11-h.htm
+First 45,Gutenberg · Alice,What order does the Queen want at the trial?,Selective retry,yes,no,24.51,5091,229,https://www.gutenberg.org/files/11/11-h/11-h.htm
+First 45,Books to Scrape,Sharp Objects price,Florian,yes,yes,25.32,894,629,https://books.toscrape.com/
+First 45,Books to Scrape,Sharp Objects price,Patch,yes,yes,75.55,2190,229,https://books.toscrape.com/
+First 45,Books to Scrape,Sharp Objects price,Selective retry,yes,yes,73.26,2190,229,https://books.toscrape.com/
+First 45,Books to Scrape,Olio price,Florian,yes,yes,6.2,894,629,https://books.toscrape.com/
+First 45,Books to Scrape,Olio price,Patch,yes,yes,9.56,2190,229,https://books.toscrape.com/
+First 45,Books to Scrape,Olio price,Selective retry,yes,yes,8.26,2190,229,https://books.toscrape.com/
+First 45,CommonMark spec,What is the minimum number of backticks for a fenced code block?,Florian,yes,yes,189.54,5125,629,https://spec.commonmark.org/0.31.2/
+First 45,CommonMark spec,What is the minimum number of backticks for a fenced code block?,Patch,yes,yes,118.55,4299,229,https://spec.commonmark.org/0.31.2/
+First 45,CommonMark spec,What is the minimum number of backticks for a fenced code block?,Selective retry,yes,yes,89.75,5398,229,https://spec.commonmark.org/0.31.2/
+First 45,CommonMark spec,How far can I indent a Setext underline?,Florian,yes,yes,174.49,4927,629,https://spec.commonmark.org/0.31.2/
+First 45,CommonMark spec,How far can I indent a Setext underline?,Patch,yes,yes,77.55,4321,229,https://spec.commonmark.org/0.31.2/
+First 45,CommonMark spec,How far can I indent a Setext underline?,Selective retry,yes,yes,85.49,5441,229,https://spec.commonmark.org/0.31.2/
+First 45,CommonMark spec,How do I force a line break with trailing spaces?,Florian,yes,yes,187.62,5142,629,https://spec.commonmark.org/0.31.2/
+First 45,CommonMark spec,How do I force a line break with trailing spaces?,Patch,yes,yes,78.2,4243,229,https://spec.commonmark.org/0.31.2/
+First 45,CommonMark spec,How do I force a line break with trailing spaces?,Selective retry,yes,yes,86.93,5311,229,https://spec.commonmark.org/0.31.2/
+First 45,Python · Built-in functions,Why does round give an unexpected result for 2.675?,Florian,yes,yes,144.25,4640,629,https://docs.python.org/3/builtins/functions.html
+First 45,Python · Built-in functions,Why does round give an unexpected result for 2.675?,Patch,yes,yes,60.18,4784,229,https://docs.python.org/3/builtins/functions.html
+First 45,Python · Built-in functions,Why does round give an unexpected result for 2.675?,Selective retry,yes,yes,64.9,4872,229,https://docs.python.org/3/builtins/functions.html
+First 45,Python · Built-in functions,What does zip do with sequences of unequal length by default?,Florian,yes,yes,119.21,4432,629,https://docs.python.org/3/builtins/functions.html
+First 45,Python · Built-in functions,What does zip do with sequences of unequal length by default?,Patch,yes,yes,66.29,4523,229,https://docs.python.org/3/builtins/functions.html
+First 45,Python · Built-in functions,What does zip do with sequences of unequal length by default?,Selective retry,yes,yes,62.19,4583,229,https://docs.python.org/3/builtins/functions.html
+First 45,Python · Built-in functions,How are interactive text files buffered?,Florian,yes,yes,117.51,4476,629,https://docs.python.org/3/builtins/functions.html
+First 45,Python · Built-in functions,How are interactive text files buffered?,Patch,yes,yes,50.8,3869,229,https://docs.python.org/3/builtins/functions.html
+First 45,Python · Built-in functions,How are interactive text files buffered?,Selective retry,yes,yes,62.06,3883,229,https://docs.python.org/3/builtins/functions.html
+First 45,GitHub · fzf,How can I paste a command from history?,Florian,yes,yes,75.27,4905,629,https://github.com/junegunn/fzf
+First 45,GitHub · fzf,How can I paste a command from history?,Patch,no,no,58.33,5103,229,https://github.com/junegunn/fzf
+First 45,GitHub · fzf,How can I paste a command from history?,Selective retry,yes,yes,53.42,5121,229,https://github.com/junegunn/fzf
+First 45,GitHub · fzf,Which keys switch between file and directory sources?,Florian,yes,yes,61.1,4896,629,https://github.com/junegunn/fzf
+First 45,GitHub · fzf,Which keys switch between file and directory sources?,Patch,yes,yes,27.84,5078,229,https://github.com/junegunn/fzf
+First 45,GitHub · fzf,Which keys switch between file and directory sources?,Selective retry,yes,yes,30.25,5166,229,https://github.com/junegunn/fzf
+First 45,GitHub · fzf,Does the preview pane support syntax highlighting?,Florian,yes,yes,61.97,5013,629,https://github.com/junegunn/fzf
+First 45,GitHub · fzf,Does the preview pane support syntax highlighting?,Patch,yes,yes,30.04,4331,229,https://github.com/junegunn/fzf
+First 45,GitHub · fzf,Does the preview pane support syntax highlighting?,Selective retry,yes,yes,31.14,4466,229,https://github.com/junegunn/fzf
+First 45,Hacker News · Dropbox,FTP alternative version control,Florian,yes,yes,54.63,4529,629,https://news.ycombinator.com/item?id=8863
+First 45,Hacker News · Dropbox,FTP alternative version control,Patch,yes,yes,65.69,1364,229,https://news.ycombinator.com/item?id=8863
+First 45,Hacker News · Dropbox,FTP alternative version control,Selective retry,yes,yes,31.67,1364,229,https://news.ycombinator.com/item?id=8863
+First 45,Hacker News · Dropbox,file synchronization graphical wish,Florian,yes,yes,35.66,4542,629,https://news.ycombinator.com/item?id=8863
+First 45,Hacker News · Dropbox,file synchronization graphical wish,Patch,yes,yes,29.38,2059,229,https://news.ycombinator.com/item?id=8863
+First 45,Hacker News · Dropbox,file synchronization graphical wish,Selective retry,yes,yes,30.07,2059,229,https://news.ycombinator.com/item?id=8863
+First 45,MDN · requestAnimationFrame,background hidden frames battery,Florian,yes,yes,22.92,2750,629,https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame
+First 45,MDN · requestAnimationFrame,background hidden frames battery,Patch,yes,yes,50.41,1721,229,https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame
+First 45,MDN · requestAnimationFrame,background hidden frames battery,Selective retry,yes,yes,74.66,1477,229,https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame
+First 45,MDN · requestAnimationFrame,request ID overflow sentinel,Florian,yes,yes,13.1,2750,629,https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame
+First 45,MDN · requestAnimationFrame,request ID overflow sentinel,Patch,yes,yes,7.79,1697,229,https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame
+First 45,MDN · requestAnimationFrame,request ID overflow sentinel,Selective retry,yes,yes,8.39,1477,229,https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame
+First 45,"AJAX · Oscar films, 2015",Mad Max Fury Road nominations and awards,Florian,yes,yes,20.2,317,629,https://www.scrapethissite.com/pages/ajax-javascript/#2015
+First 45,"AJAX · Oscar films, 2015",Mad Max Fury Road nominations and awards,Patch,yes,yes,23.72,353,229,https://www.scrapethissite.com/pages/ajax-javascript/#2015
+First 45,"AJAX · Oscar films, 2015",Mad Max Fury Road nominations and awards,Selective retry,yes,yes,7.33,353,229,https://www.scrapethissite.com/pages/ajax-javascript/#2015
+First 45,"AJAX · Oscar films, 2015",Spotlight nominations and awards,Florian,yes,yes,4.31,317,629,https://www.scrapethissite.com/pages/ajax-javascript/#2015
+First 45,"AJAX · Oscar films, 2015",Spotlight nominations and awards,Patch,yes,yes,3.8,353,229,https://www.scrapethissite.com/pages/ajax-javascript/#2015
+First 45,"AJAX · Oscar films, 2015",Spotlight nominations and awards,Selective retry,yes,yes,6.28,353,229,https://www.scrapethissite.com/pages/ajax-javascript/#2015
+First 45,GitHub · PDF.js,build for older browsers,Florian,yes,yes,44.49,5608,629,https://github.com/mozilla/pdf.js
+First 45,GitHub · PDF.js,build for older browsers,Patch,no,no,34.86,1926,229,https://github.com/mozilla/pdf.js
+First 45,GitHub · PDF.js,build for older browsers,Selective retry,yes,yes,69.43,2234,229,https://github.com/mozilla/pdf.js
+First 45,GitHub · PDF.js,prebuilt package on npm,Florian,yes,yes,26.8,5608,629,https://github.com/mozilla/pdf.js
+First 45,GitHub · PDF.js,prebuilt package on npm,Patch,yes,yes,11.7,1926,229,https://github.com/mozilla/pdf.js
+First 45,GitHub · PDF.js,prebuilt package on npm,Selective retry,yes,yes,14.25,2234,229,https://github.com/mozilla/pdf.js
+First 45,Python · Data structures,efficient queue implementation,Florian,yes,yes,61.1,4923,629,https://docs.python.org/3/tutorial/datastructures.html
+First 45,Python · Data structures,efficient queue implementation,Patch,yes,yes,51.46,1055,229,https://docs.python.org/3/tutorial/datastructures.html
+First 45,Python · Data structures,efficient queue implementation,Selective retry,yes,yes,26.49,1055,229,https://docs.python.org/3/tutorial/datastructures.html
+First 45,Python · Data structures,empty set vs braces,Florian,yes,yes,36.27,5037,629,https://docs.python.org/3/tutorial/datastructures.html
+First 45,Python · Data structures,empty set vs braces,Patch,yes,yes,20.65,1255,229,https://docs.python.org/3/tutorial/datastructures.html
+First 45,Python · Data structures,empty set vs braces,Selective retry,yes,yes,24.04,1255,229,https://docs.python.org/3/tutorial/datastructures.html
+First 45,Quotes to Scrape · JS,failure ten thousand attempts author,Florian,yes,yes,65.25,350,629,https://quotes.toscrape.com/js/
+First 45,Quotes to Scrape · JS,failure ten thousand attempts author,Patch,yes,yes,14.67,402,229,https://quotes.toscrape.com/js/
+First 45,Quotes to Scrape · JS,failure ten thousand attempts author,Selective retry,yes,yes,72.7,402,229,https://quotes.toscrape.com/js/
+First 45,Quotes to Scrape · JS,sunshine night humor author,Florian,yes,yes,3.1,350,629,https://quotes.toscrape.com/js/
+First 45,Quotes to Scrape · JS,sunshine night humor author,Patch,yes,yes,2.78,402,229,https://quotes.toscrape.com/js/
+First 45,Quotes to Scrape · JS,sunshine night humor author,Selective retry,yes,yes,6.39,402,229,https://quotes.toscrape.com/js/
+First 45,React · Thinking in React,where should the filter state live,Florian,yes,yes,43.0,4034,629,https://react.dev/learn/thinking-in-react
+First 45,React · Thinking in React,where should the filter state live,Patch,yes,yes,79.62,4099,229,https://react.dev/learn/thinking-in-react
+First 45,React · Thinking in React,where should the filter state live,Selective retry,yes,yes,59.89,4540,229,https://react.dev/learn/thinking-in-react
+First 45,React · Thinking in React,why filtered products are not state,Florian,yes,yes,36.85,4308,629,https://react.dev/learn/thinking-in-react
+First 45,React · Thinking in React,why filtered products are not state,Patch,yes,yes,20.61,4099,229,https://react.dev/learn/thinking-in-react
+First 45,React · Thinking in React,why filtered products are not state,Selective retry,yes,yes,22.9,4540,229,https://react.dev/learn/thinking-in-react
+First 45,King Arthur · Birthday cake,cake storage room temperature,Florian,yes,yes,40.91,2665,629,https://www.kingarthurbaking.com/recipes/classic-birthday-cake-recipe
+First 45,King Arthur · Birthday cake,cake storage room temperature,Patch,no,no,58.57,205,229,https://www.kingarthurbaking.com/recipes/classic-birthday-cake-recipe
+First 45,King Arthur · Birthday cake,cake storage room temperature,Selective retry,yes,yes,72.52,4826,229,https://www.kingarthurbaking.com/recipes/classic-birthday-cake-recipe
+First 45,King Arthur · Birthday cake,sheet cake pan bake time,Florian,yes,yes,12.11,2665,629,https://www.kingarthurbaking.com/recipes/classic-birthday-cake-recipe
+First 45,King Arthur · Birthday cake,sheet cake pan bake time,Patch,no,no,11.93,205,229,https://www.kingarthurbaking.com/recipes/classic-birthday-cake-recipe
+First 45,King Arthur · Birthday cake,sheet cake pan bake time,Selective retry,yes,yes,46.72,4826,229,https://www.kingarthurbaking.com/recipes/classic-birthday-cake-recipe
+First 45,RFC 9110 · HTTP Semantics,What does Retry-After 120 mean?,Florian,yes,yes,275.43,4823,629,https://www.rfc-editor.org/rfc/rfc9110.html
+First 45,RFC 9110 · HTTP Semantics,What does Retry-After 120 mean?,Patch,yes,yes,188.53,4405,229,https://www.rfc-editor.org/rfc/rfc9110.html
+First 45,RFC 9110 · HTTP Semantics,What does Retry-After 120 mean?,Selective retry,yes,yes,227.01,4405,229,https://www.rfc-editor.org/rfc/rfc9110.html
+First 45,RFC 9110 · HTTP Semantics,When should an origin server send Vary?,Florian,yes,yes,248.73,4391,629,https://www.rfc-editor.org/rfc/rfc9110.html
+First 45,RFC 9110 · HTTP Semantics,When should an origin server send Vary?,Patch,yes,yes,166.33,4068,229,https://www.rfc-editor.org/rfc/rfc9110.html
+First 45,RFC 9110 · HTTP Semantics,When should an origin server send Vary?,Selective retry,yes,yes,178.08,4068,229,https://www.rfc-editor.org/rfc/rfc9110.html
+First 45,RFC 9110 · HTTP Semantics,What does a 504 gateway timeout mean?,Florian,yes,yes,247.54,4859,629,https://www.rfc-editor.org/rfc/rfc9110.html
+First 45,RFC 9110 · HTTP Semantics,What does a 504 gateway timeout mean?,Patch,yes,yes,166.71,4653,229,https://www.rfc-editor.org/rfc/rfc9110.html
+First 45,RFC 9110 · HTTP Semantics,What does a 504 gateway timeout mean?,Selective retry,yes,yes,167.53,4653,229,https://www.rfc-editor.org/rfc/rfc9110.html
+First 45,Rust · Ownership,String scope cleanup function,Florian,yes,yes,83.33,4047,629,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+First 45,Rust · Ownership,String scope cleanup function,Patch,yes,yes,108.34,4727,229,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+First 45,Rust · Ownership,String scope cleanup function,Selective retry,yes,yes,17.57,4828,229,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+First 45,Rust · Ownership,duplicate String heap contents,Florian,yes,yes,13.13,4023,629,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+First 45,Rust · Ownership,duplicate String heap contents,Patch,no,no,12.59,4668,229,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+First 45,Rust · Ownership,duplicate String heap contents,Selective retry,yes,yes,13.12,4719,229,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+First 45,Wikipedia · Solar System,Which other object shares Pluto's resonance with Neptune?,Florian,yes,yes,282.92,4877,629,https://en.wikipedia.org/wiki/Solar_System
+First 45,Wikipedia · Solar System,Which other object shares Pluto's resonance with Neptune?,Patch,yes,yes,153.64,5208,229,https://en.wikipedia.org/wiki/Solar_System
+First 45,Wikipedia · Solar System,Which other object shares Pluto's resonance with Neptune?,Selective retry,yes,yes,186.36,5208,229,https://en.wikipedia.org/wiki/Solar_System
+First 45,Wikipedia · Solar System,What are the names of all four Galilean moons?,Florian,yes,yes,255.89,4824,629,https://en.wikipedia.org/wiki/Solar_System
+First 45,Wikipedia · Solar System,What are the names of all four Galilean moons?,Patch,yes,yes,131.45,4985,229,https://en.wikipedia.org/wiki/Solar_System
+First 45,Wikipedia · Solar System,What are the names of all four Galilean moons?,Selective retry,yes,yes,146.36,4985,229,https://en.wikipedia.org/wiki/Solar_System
+First 45,Wikipedia · Solar System,How bright was the young Sun compared with today?,Florian,yes,yes,256.84,4648,629,https://en.wikipedia.org/wiki/Solar_System
+First 45,Wikipedia · Solar System,How bright was the young Sun compared with today?,Patch,yes,yes,138.54,4913,229,https://en.wikipedia.org/wiki/Solar_System
+First 45,Wikipedia · Solar System,How bright was the young Sun compared with today?,Selective retry,yes,yes,133.79,4913,229,https://en.wikipedia.org/wiki/Solar_System
+First 45,SQLite · SELECT,What happens when LIMIT is negative?,Florian,yes,yes,174.63,3776,629,https://www.sqlite.org/lang_select.html
+First 45,SQLite · SELECT,What happens when LIMIT is negative?,Patch,yes,yes,91.63,1837,229,https://www.sqlite.org/lang_select.html
+First 45,SQLite · SELECT,What happens when LIMIT is negative?,Selective retry,yes,yes,52.14,1837,229,https://www.sqlite.org/lang_select.html
+First 45,SQLite · SELECT,How do I put missing values at the end of an ascending sort?,Florian,yes,yes,161.16,3910,629,https://www.sqlite.org/lang_select.html
+First 45,SQLite · SELECT,How do I put missing values at the end of an ascending sort?,Patch,yes,yes,37.46,4087,229,https://www.sqlite.org/lang_select.html
+First 45,SQLite · SELECT,How do I put missing values at the end of an ascending sort?,Selective retry,yes,yes,48.99,4087,229,https://www.sqlite.org/lang_select.html
+First 45,SQLite · SELECT,Which pair is processed first when joining three tables?,Florian,yes,yes,161.19,3770,629,https://www.sqlite.org/lang_select.html
+First 45,SQLite · SELECT,Which pair is processed first when joining three tables?,Patch,yes,yes,41.0,4260,229,https://www.sqlite.org/lang_select.html
+First 45,SQLite · SELECT,Which pair is processed first when joining three tables?,Selective retry,yes,yes,39.54,4260,229,https://www.sqlite.org/lang_select.html
+First 45,W3C · Automatic tabs,Right Arrow last tab behavior,Florian,yes,yes,14.07,2361,629,https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/
+First 45,W3C · Automatic tabs,Right Arrow last tab behavior,Patch,yes,yes,66.21,1750,229,https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/
+First 45,W3C · Automatic tabs,Right Arrow last tab behavior,Selective retry,yes,yes,45.88,2831,229,https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/
+First 45,W3C · Automatic tabs,automatic activation recommendation,Florian,yes,yes,9.52,2361,629,https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/
+First 45,W3C · Automatic tabs,automatic activation recommendation,Patch,yes,yes,6.81,1750,229,https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/
+First 45,W3C · Automatic tabs,automatic activation recommendation,Selective retry,yes,yes,8.72,2831,229,https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-automatic/
+First 45,Wikipedia · Firefox,Firefox name animal mascot,Florian,yes,yes,259.65,4909,629,https://en.wikipedia.org/wiki/Firefox
+First 45,Wikipedia · Firefox,Firefox name animal mascot,Patch,yes,yes,152.62,5278,229,https://en.wikipedia.org/wiki/Firefox
+First 45,Wikipedia · Firefox,Firefox name animal mascot,Selective retry,yes,yes,129.63,5278,229,https://en.wikipedia.org/wiki/Firefox
+First 45,Wikipedia · Firefox,Guinness download record,Florian,yes,yes,236.54,4767,629,https://en.wikipedia.org/wiki/Firefox
+First 45,Wikipedia · Firefox,Guinness download record,Patch,yes,yes,117.44,3482,229,https://en.wikipedia.org/wiki/Firefox
+First 45,Wikipedia · Firefox,Guinness download record,Selective retry,yes,yes,118.53,3482,229,https://en.wikipedia.org/wiki/Firefox
+New 24,Gutenberg · Alice,What prize did the Dodo present to Alice?,Florian,yes,yes,36.39,4743,629,https://www.gutenberg.org/files/11/11-h/11-h.htm
+New 24,Gutenberg · Alice,What prize did the Dodo present to Alice?,Patch,yes,yes,78.89,5038,229,https://www.gutenberg.org/files/11/11-h/11-h.htm
+New 24,Gutenberg · Alice,What prize did the Dodo present to Alice?,Selective retry,yes,yes,34.13,5038,229,https://www.gutenberg.org/files/11/11-h/11-h.htm
+New 24,Gutenberg · Alice,What did the sisters learn to draw according to the Dormouse?,Florian,yes,yes,31.74,4621,629,https://www.gutenberg.org/files/11/11-h/11-h.htm
+New 24,Gutenberg · Alice,What did the sisters learn to draw according to the Dormouse?,Patch,yes,yes,25.86,5093,229,https://www.gutenberg.org/files/11/11-h/11-h.htm
+New 24,Gutenberg · Alice,What did the sisters learn to draw according to the Dormouse?,Selective retry,yes,yes,26.4,5093,229,https://www.gutenberg.org/files/11/11-h/11-h.htm
+New 24,CommonMark spec,Which wins when a line might be either a list item or a thematic break?,Florian,yes,yes,204.46,4857,629,https://spec.commonmark.org/0.31.2/
+New 24,CommonMark spec,Which wins when a line might be either a list item or a thematic break?,Patch,yes,yes,116.55,4460,229,https://spec.commonmark.org/0.31.2/
+New 24,CommonMark spec,Which wins when a line might be either a list item or a thematic break?,Selective retry,yes,yes,94.46,5241,229,https://spec.commonmark.org/0.31.2/
+New 24,CommonMark spec,What can go inside the brackets of an autolink?,Florian,yes,yes,173.96,5404,629,https://spec.commonmark.org/0.31.2/
+New 24,CommonMark spec,What can go inside the brackets of an autolink?,Patch,yes,yes,69.03,4271,229,https://spec.commonmark.org/0.31.2/
+New 24,CommonMark spec,What can go inside the brackets of an autolink?,Selective retry,yes,yes,82.84,5938,229,https://spec.commonmark.org/0.31.2/
+New 24,Python · Built-in functions,Where does enumerate start counting if I omit the second argument?,Florian,yes,yes,130.56,4327,629,https://docs.python.org/3/builtins/functions.html
+New 24,Python · Built-in functions,Where does enumerate start counting if I omit the second argument?,Patch,yes,yes,88.02,4576,229,https://docs.python.org/3/builtins/functions.html
+New 24,Python · Built-in functions,Where does enumerate start counting if I omit the second argument?,Selective retry,yes,yes,67.34,4684,229,https://docs.python.org/3/builtins/functions.html
+New 24,Python · Built-in functions,What does next do when the iterator runs out and no default is given?,Florian,yes,yes,114.17,4245,629,https://docs.python.org/3/builtins/functions.html
+New 24,Python · Built-in functions,What does next do when the iterator runs out and no default is given?,Patch,yes,yes,51.67,4455,229,https://docs.python.org/3/builtins/functions.html
+New 24,Python · Built-in functions,What does next do when the iterator runs out and no default is given?,Selective retry,yes,yes,54.09,4455,229,https://docs.python.org/3/builtins/functions.html
+New 24,GitHub · fzf,Which terminal multiplexers support popup mode?,Florian,yes,yes,79.62,4978,629,https://github.com/junegunn/fzf
+New 24,GitHub · fzf,Which terminal multiplexers support popup mode?,Patch,yes,yes,52.12,3571,229,https://github.com/junegunn/fzf
+New 24,GitHub · fzf,Which terminal multiplexers support popup mode?,Selective retry,yes,yes,94.2,3660,229,https://github.com/junegunn/fzf
+New 24,GitHub · fzf,What scheme works for searching commands in time order?,Florian,yes,yes,61.26,4804,629,https://github.com/junegunn/fzf
+New 24,GitHub · fzf,What scheme works for searching commands in time order?,Patch,no,no,33.19,4976,229,https://github.com/junegunn/fzf
+New 24,GitHub · fzf,What scheme works for searching commands in time order?,Selective retry,yes,yes,30.92,5044,229,https://github.com/junegunn/fzf
+New 24,Hacker News · Dropbox,Why does charging for a tiny amount of storage seem impractical?,Florian,yes,yes,51.1,4517,629,https://news.ycombinator.com/item?id=8863
+New 24,Hacker News · Dropbox,Why does charging for a tiny amount of storage seem impractical?,Patch,yes,yes,43.0,2772,229,https://news.ycombinator.com/item?id=8863
+New 24,Hacker News · Dropbox,Why does charging for a tiny amount of storage seem impractical?,Selective retry,yes,yes,35.98,2772,229,https://news.ycombinator.com/item?id=8863
+New 24,Hacker News · Dropbox,What criticism did a commenter have about claiming to replace USB drives?,Florian,yes,yes,39.71,4529,629,https://news.ycombinator.com/item?id=8863
+New 24,Hacker News · Dropbox,What criticism did a commenter have about claiming to replace USB drives?,Patch,yes,yes,34.06,2975,229,https://news.ycombinator.com/item?id=8863
+New 24,Hacker News · Dropbox,What criticism did a commenter have about claiming to replace USB drives?,Selective retry,yes,yes,30.93,2975,229,https://news.ycombinator.com/item?id=8863
+New 24,Python · Data structures,Can del clear more than one list item at once?,Florian,yes,yes,41.13,5077,629,https://docs.python.org/3/tutorial/datastructures.html
+New 24,Python · Data structures,Can del clear more than one list item at once?,Patch,yes,yes,74.33,5787,229,https://docs.python.org/3/tutorial/datastructures.html
+New 24,Python · Data structures,Can del clear more than one list item at once?,Selective retry,yes,yes,33.15,5787,229,https://docs.python.org/3/tutorial/datastructures.html
+New 24,Python · Data structures,How can I traverse a sequence backwards?,Florian,yes,yes,36.13,5025,629,https://docs.python.org/3/tutorial/datastructures.html
+New 24,Python · Data structures,How can I traverse a sequence backwards?,Patch,yes,yes,21.69,2802,229,https://docs.python.org/3/tutorial/datastructures.html
+New 24,Python · Data structures,How can I traverse a sequence backwards?,Selective retry,yes,yes,22.61,2802,229,https://docs.python.org/3/tutorial/datastructures.html
+New 24,React · Thinking in React,"Which should I build first, a working app or a static version?",Florian,yes,yes,73.45,4053,629,https://react.dev/learn/thinking-in-react
+New 24,React · Thinking in React,"Which should I build first, a working app or a static version?",Patch,yes,yes,55.55,4099,229,https://react.dev/learn/thinking-in-react
+New 24,React · Thinking in React,"Which should I build first, a working app or a static version?",Selective retry,yes,yes,34.9,4540,229,https://react.dev/learn/thinking-in-react
+New 24,React · Thinking in React,In which direction does React pass data between components?,Florian,yes,yes,35.9,4108,629,https://react.dev/learn/thinking-in-react
+New 24,React · Thinking in React,In which direction does React pass data between components?,Patch,yes,yes,19.12,4099,229,https://react.dev/learn/thinking-in-react
+New 24,React · Thinking in React,In which direction does React pass data between components?,Selective retry,yes,yes,21.3,4540,229,https://react.dev/learn/thinking-in-react
+New 24,RFC 9110 · HTTP Semantics,How are multiple ranges packaged in a 206 response?,Florian,yes,yes,259.93,4122,629,https://www.rfc-editor.org/rfc/rfc9110.html
+New 24,RFC 9110 · HTTP Semantics,How are multiple ranges packaged in a 206 response?,Patch,yes,yes,192.27,4537,229,https://www.rfc-editor.org/rfc/rfc9110.html
+New 24,RFC 9110 · HTTP Semantics,How are multiple ranges packaged in a 206 response?,Selective retry,yes,yes,169.73,4537,229,https://www.rfc-editor.org/rfc/rfc9110.html
+New 24,RFC 9110 · HTTP Semantics,What does status code 300 mean?,Florian,yes,yes,234.87,4674,629,https://www.rfc-editor.org/rfc/rfc9110.html
+New 24,RFC 9110 · HTTP Semantics,What does status code 300 mean?,Patch,yes,yes,167.9,4857,229,https://www.rfc-editor.org/rfc/rfc9110.html
+New 24,RFC 9110 · HTTP Semantics,What does status code 300 mean?,Selective retry,yes,yes,159.18,4857,229,https://www.rfc-editor.org/rfc/rfc9110.html
+New 24,Rust · Ownership,How does push_str change a String?,Florian,yes,yes,24.24,4089,629,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+New 24,Rust · Ownership,How does push_str change a String?,Patch,no,no,66.58,4218,229,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+New 24,Rust · Ownership,How does push_str change a String?,Selective retry,yes,yes,63.26,4752,229,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+New 24,Rust · Ownership,What kinds of types can implement Copy?,Florian,yes,yes,13.1,3943,629,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+New 24,Rust · Ownership,What kinds of types can implement Copy?,Patch,yes,yes,11.24,3710,229,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+New 24,Rust · Ownership,What kinds of types can implement Copy?,Selective retry,yes,yes,11.68,4244,229,https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html
+New 24,Wikipedia · Solar System,How long does Mars take to orbit the Sun in Earth days?,Florian,yes,yes,292.03,4817,629,https://en.wikipedia.org/wiki/Solar_System
+New 24,Wikipedia · Solar System,How long does Mars take to orbit the Sun in Earth days?,Patch,yes,yes,161.01,5259,229,https://en.wikipedia.org/wiki/Solar_System
+New 24,Wikipedia · Solar System,How long does Mars take to orbit the Sun in Earth days?,Selective retry,yes,yes,144.54,5259,229,https://en.wikipedia.org/wiki/Solar_System
+New 24,Wikipedia · Solar System,How far from the center of the Milky Way is the Sun?,Florian,yes,yes,272.61,4786,629,https://en.wikipedia.org/wiki/Solar_System
+New 24,Wikipedia · Solar System,How far from the center of the Milky Way is the Sun?,Patch,yes,yes,149.29,5124,229,https://en.wikipedia.org/wiki/Solar_System
+New 24,Wikipedia · Solar System,How far from the center of the Milky Way is the Sun?,Selective retry,yes,yes,135.92,5124,229,https://en.wikipedia.org/wiki/Solar_System
+New 24,SQLite · SELECT,What value can SQLite choose for a bare column in an aggregate?,Florian,yes,yes,172.83,3942,629,https://www.sqlite.org/lang_select.html
+New 24,SQLite · SELECT,What value can SQLite choose for a bare column in an aggregate?,Patch,yes,yes,58.93,4257,229,https://www.sqlite.org/lang_select.html
+New 24,SQLite · SELECT,What value can SQLite choose for a bare column in an aggregate?,Selective retry,yes,yes,98.01,4257,229,https://www.sqlite.org/lang_select.html
+New 24,SQLite · SELECT,Why can't INNER and OUTER be combined in one join?,Florian,yes,yes,156.63,3898,629,https://www.sqlite.org/lang_select.html
+New 24,SQLite · SELECT,Why can't INNER and OUTER be combined in one join?,Patch,yes,yes,38.98,2621,229,https://www.sqlite.org/lang_select.html
+New 24,SQLite · SELECT,Why can't INNER and OUTER be combined in one join?,Selective retry,yes,yes,39.14,2621,229,https://www.sqlite.org/lang_select.html
+New 24,Wikipedia · Firefox,Which version launched the redesigned 2019 logo?,Florian,yes,yes,257.25,4908,629,https://en.wikipedia.org/wiki/Firefox
+New 24,Wikipedia · Firefox,Which version launched the redesigned 2019 logo?,Patch,yes,yes,160.1,5189,229,https://en.wikipedia.org/wiki/Firefox
+New 24,Wikipedia · Firefox,Which version launched the redesigned 2019 logo?,Selective retry,yes,yes,138.2,5188,229,https://en.wikipedia.org/wiki/Firefox
+New 24,Wikipedia · Firefox,Does the iOS app run Gecko?,Florian,yes,yes,234.39,4735,629,https://en.wikipedia.org/wiki/Firefox
+New 24,Wikipedia · Firefox,Does the iOS app run Gecko?,Patch,yes,yes,130.69,5097,229,https://en.wikipedia.org/wiki/Firefox
+New 24,Wikipedia · Firefox,Does the iOS app run Gecko?,Selective retry,yes,yes,119.29,5093,229,https://en.wikipedia.org/wiki/Firefox
