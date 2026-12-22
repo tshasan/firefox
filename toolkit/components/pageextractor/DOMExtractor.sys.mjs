@@ -93,6 +93,9 @@ class ExtractionContext {
    */
   #textContent = "";
 
+  /** @type {number[] | undefined} */
+  headingOffsets;
+
   /**
    * Added to the length of #textContent so that each markdown link target
    * counts as LINK_TARGET_LENGTH characters.
@@ -141,6 +144,9 @@ class ExtractionContext {
    */
   constructor(document, options) {
     this.#options = options;
+    if (options.includeHeadings && !options.useSimpleText) {
+      this.headingOffsets = [];
+    }
     this.#minCanvasSize = options.minCanvasSize ?? 50;
     this.#maxCanvasCount = options.includeCanvasSnapshots
       ? (options.maxCanvasCount ?? 10)
@@ -500,6 +506,16 @@ class ExtractionContext {
     }
 
     if (innerText) {
+      if (this.headingOffsets) {
+        const block = asElement(node) ?? node.parentElement;
+        if (block?.closest(`${HEADING_SELECTOR}, [role=heading]`)) {
+          const length = this.#textContent.length;
+          // Attached documents start with a newline removed by trim().
+          this.headingOffsets.push(
+            length && !node.documentGlobal ? length + 1 : length
+          );
+        }
+      }
       if (node.documentGlobal) {
         // Use whitespace behavior from the DOM.
         this.#textContent += "\n" + innerText;
@@ -755,12 +771,19 @@ export function extractTextFromDOM(document, rootNode, options) {
     ? collapseWhitespace(context.textContent).replaceAll("\n\n", "\n").trim()
     : context.textContent.trim();
 
-  return {
-    text: truncateText(text, options.maxTextLength),
+  const clipped = truncateText(text, options.maxTextLength);
+  const result = {
+    text: clipped,
     links: context.links,
     canvases: context.canvases,
     siteStrategy: context.siteStrategy,
   };
+  if (context.headingOffsets) {
+    result.headingOffsets = context.headingOffsets.filter(
+      offset => offset < clipped.length
+    );
+  }
+  return result;
 }
 
 /**

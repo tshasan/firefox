@@ -680,7 +680,11 @@ export class PageExtractorChild extends JSWindowActorChild {
           linkCount: links.length,
           canvasCount: canvasSnapshots.length,
         });
-        return { text: finalText, links, canvasSnapshots };
+        const result = { text: finalText, links, canvasSnapshots };
+        if (!youtube?.text && extraction.headingOffsets) {
+          result.headingOffsets = extraction.headingOffsets;
+        }
+        return result;
       }
     );
   }

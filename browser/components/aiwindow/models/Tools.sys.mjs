@@ -1648,6 +1648,7 @@ export class GetPageContent {
           omitLinkTargets: !!read,
           removeBoilerplate: !read?.query,
           includeCode: !!read?.query,
+          includeHeadings: !!read,
           sourceUrl,
         },
         traceId
@@ -1695,6 +1696,7 @@ export class GetPageContent {
     const content = await raceAbort(
       fitPageContent({
         text,
+        headingOffsets: extraction.headingOffsets,
         query: read.query,
         budget: PAGE_CONTENT_BUDGET,
         signal,

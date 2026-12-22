@@ -87,6 +87,10 @@ add_task(async function test_chunked_read_finds_a_late_fact() {
   );
   Assert.ok(read.ok, "The read succeeds.");
   Assert.stringContains(read.content, "opened in 1998", "Typos are corrected.");
+  Assert.ok(
+    readBody(read.content).split("\n").includes("archives"),
+    "The match retains its distant section heading."
+  );
   Assert.lessOrEqual(
     readBody(read.content).length,
     MAX_CONTENT_LENGTH,

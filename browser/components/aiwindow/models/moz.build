@@ -31,7 +31,6 @@ MOZ_SRC_FILES += [
     "Message.sys.mjs",
     "openAIEngine.sys.mjs",
     "PageContentChunker.sys.mjs",
-    "PageContentRetriever.sys.mjs",
     "PreferencesNavMap.sys.mjs",
     "PromptLoader.sys.mjs",
     "PromptOptimizer.sys.mjs",

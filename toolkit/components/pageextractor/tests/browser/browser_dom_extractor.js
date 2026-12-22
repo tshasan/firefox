@@ -1587,3 +1587,31 @@ add_task(async function test_dom_extractor_block_anchor_without_text() {
 
   return cleanup();
 });
+
+add_task(async function test_heading_offsets() {
+  const { html } = await MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { getPageExtractor, cleanup } = await html`
+    <article>
+      <h1>Title</h1>
+      <p>Repeated</p>
+      <h2>Repeated</h2>
+      <div role="heading">Appendix</div>
+    </article>
+  `;
+  const actor = getPageExtractor();
+  const { text, headingOffsets } = await actor.getText({
+    includeHeadings: true,
+  });
+  Assert.deepEqual(headingOffsets, [
+    0,
+    text.lastIndexOf("Repeated"),
+    text.indexOf("Appendix"),
+  ]);
+  const clipped = await actor.getText({
+    includeHeadings: true,
+    maxTextLength: 8,
+  });
+  Assert.deepEqual(clipped.headingOffsets, [0]);
+  Assert.equal((await actor.getText()).headingOffsets, undefined);
+  await cleanup();
+});

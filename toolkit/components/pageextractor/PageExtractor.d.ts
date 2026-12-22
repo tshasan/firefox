@@ -31,6 +31,8 @@ export type GetTextOptions = Partial<{
   removeBoilerplate: boolean;
   // Include code blocks in the extracted text.
   includeCode: boolean;
+  // Return heading offsets in DOM text, except when useSimpleText rewrites it.
+  includeHeadings: boolean;
   // Keep anchor labels and whitespace intact. Targets remain available in links.
   omitLinkTargets: boolean;
   // A test-only option for forcing this behavior.
@@ -50,6 +52,7 @@ export type CanvasSnapshot = {
 };
 
 export type DOMExtractionResult = {
+  headingOffsets?: number[];
   text: string;
   links: string[];
   canvases: HTMLCanvasElement[];
@@ -57,6 +60,7 @@ export type DOMExtractionResult = {
 };
 
 export type ExtractionResult = {
+  headingOffsets?: number[];
   text: string;
   links: string[];
   canvasSnapshots: CanvasSnapshot[];

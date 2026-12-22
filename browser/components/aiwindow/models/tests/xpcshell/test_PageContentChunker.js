@@ -7,7 +7,7 @@ const { buildChunks, fitPageContent } = ChromeUtils.importESModule(
 );
 
 const { PageIndex, rankPageChunks, tokenize } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/PageContentRetriever.sys.mjs"
+  "moz-src:///toolkit/components/pageextractor/PageIndex.sys.mjs"
 );
 
 add_task(async function test_bm25_abort_stops_typo_correction() {
@@ -453,4 +453,30 @@ add_task(function test_segmentSentences_keeps_reference_markers() {
     ],
     "Indexes point at each sentence."
   );
+});
+
+add_task(async function test_section_context_and_overview() {
+  const text = [
+    paragraph("lead", 40),
+    "Hardware",
+    paragraph("processors", 40),
+    "Software",
+    paragraph("releases", 40),
+    "Zirconium was released in May.",
+    paragraph("updates", 40),
+  ].join("\n");
+  const headingOffsets = [text.indexOf("Hardware"), text.indexOf("Software")];
+  const input = { text, headingOffsets, budget: 850 };
+  const overview = await fitPageContent(input);
+  Assert.ok(overview.includes("Hardware\n"));
+  Assert.ok(overview.includes("Software\n"));
+  Assert.ok(overview.includes("processors"));
+  Assert.ok(overview.includes("releases"));
+  Assert.lessOrEqual(overview.length, input.budget);
+
+  const match = await fitPageContent({ ...input, query: "Zirconium" });
+  Assert.ok(match.includes("Software"));
+  Assert.ok(match.includes("Zirconium was released in May."));
+  Assert.ok(!match.includes("Hardware"));
+  Assert.lessOrEqual(match.length, input.budget);
 });

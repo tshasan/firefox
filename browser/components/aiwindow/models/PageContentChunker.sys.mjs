@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { rankPageChunks } from "moz-src:///browser/components/aiwindow/models/PageContentRetriever.sys.mjs";
+import { rankPageChunks } from "moz-src:///toolkit/components/pageextractor/PageIndex.sys.mjs";
 
 /** @typedef {Awaited<ReturnType<typeof rankPageChunks>>} RankedMatches */
 
@@ -64,16 +64,33 @@ export function segmentSentences(text) {
  *
  * @param {string} text
  * @param {number} [target]
- * @returns {Array<{start: number, end: number, text: string}>}
+ * @param {number[]} [headingOffsets]
+ * @returns {Array<{start: number, end: number, text: string, heading?: number}>}
  */
-export function buildChunks(text, target = CHUNK_TARGET_CHARS) {
+export function buildChunks(
+  text,
+  target = CHUNK_TARGET_CHARS,
+  headingOffsets = []
+) {
   if (!Number.isInteger(target) || target < 2) {
     throw new RangeError("A passage must fit at least one Unicode character.");
   }
   const chunks = [];
   let start = 0;
+  let section = 0;
+  let heading;
   while (start < text.length) {
-    let end = text.length;
+    while (headingOffsets[section] <= start) {
+      heading = chunks.length;
+      section++;
+    }
+    let end = Math.min(headingOffsets[section] ?? text.length, text.length);
+    if (heading === chunks.length) {
+      const newline = text.indexOf("\n", start);
+      if (newline >= 0) {
+        end = newline + 1;
+      }
+    }
     if (end - start > target) {
       const window = text.slice(start, start + target);
       let cut = window.lastIndexOf("\n") + 1;
@@ -91,7 +108,7 @@ export function buildChunks(text, target = CHUNK_TARGET_CHARS) {
       }
       end = start + cut;
     }
-    chunks.push({ start, end, text: text.slice(start, end) });
+    chunks.push({ start, end, heading, text: text.slice(start, end) });
     start = end;
   }
   return chunks;
@@ -146,6 +163,11 @@ function* retrievalOrder(chunks, available, matches, budget, query = "") {
     }
     const top = matches.slice(0, TOP_MATCHES).map(match => match.id);
     yield* top;
+    for (const id of top) {
+      if (chunks[id].heading !== undefined) {
+        yield chunks[id].heading;
+      }
+    }
     const name = query.trim().toLowerCase();
     const heading = top.find(id => {
       const lines = chunks[id].text.split("\n");
@@ -178,6 +200,10 @@ function* retrievalOrder(chunks, available, matches, budget, query = "") {
   /** @param {number} id */
   const sample = id => (!startsBlock(id) && startsBlock(id - 1) ? id - 1 : id);
   yield available[0];
+  for (const id of spread(available.filter(i => chunks[i].heading === i))) {
+    yield id;
+    yield id + 1;
+  }
   yield sample(available[available.length - 1]);
   yield sample(available[Math.floor((available.length - 1) / 2)]);
   yield* spread(available.filter(startsBlock));
@@ -241,13 +267,20 @@ function clipPassage(text, header, budget) {
 
 /**
  * @param {object} input
+ * @param {number[]} [input.headingOffsets] - Section starts in document order.
  * @param {string} input.text - PageExtractor output.
  * @param {string} [input.query] - Omit for a page-wide overview.
  * @param {number} input.budget - Includes the header and gap markers.
  * @param {AbortSignal} [input.signal]
  * @returns {Promise<string>}
  */
-export async function fitPageContent({ text, query = "", budget, signal }) {
+export async function fitPageContent({
+  text,
+  headingOffsets,
+  query = "",
+  budget,
+  signal,
+}) {
   signal?.throwIfAborted();
   if (budget <= 0) {
     return "";
@@ -257,7 +290,7 @@ export async function fitPageContent({ text, query = "", budget, signal }) {
     return text;
   }
 
-  const chunks = buildChunks(text);
+  const chunks = buildChunks(text, CHUNK_TARGET_CHARS, headingOffsets);
   const ids = [];
   for (let i = 0; i < chunks.length; i++) {
     if (chunks[i].text.trim()) {
