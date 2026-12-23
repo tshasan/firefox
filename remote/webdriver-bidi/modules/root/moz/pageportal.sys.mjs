@@ -152,6 +152,8 @@ class PagePortalModule extends RootBiDiModule {
    * @param {boolean=} options.justViewport
    *     Only report text and elements inside the viewport.
    *
+   * @param {string=} options.query
+   *     Include focused controls and passages for this query.
    * @returns {Snapshot}
    *     The snapshot.
    */
@@ -161,6 +163,10 @@ class PagePortalModule extends RootBiDiModule {
     assertString(sessionId, "sessionId");
 
     const snapshotOptions = {};
+    if (options.query !== undefined) {
+      assertString(options.query, "query");
+      snapshotOptions.focus = { query: options.query };
+    }
     if (maxTextLength !== undefined) {
       assertPositiveInteger(maxTextLength, "maxTextLength");
       snapshotOptions.maxTextLength = maxTextLength;
@@ -183,6 +189,8 @@ class PagePortalModule extends RootBiDiModule {
    *     The id of the session.
    * @param {string} options.query
    *     Text to match against element names.
+   * @param {boolean=} options.contextual
+   *     Include surrounding labels and rank matches before truncation.
    * @param {string=} options.role
    *     Only return elements with this role.
    *
@@ -190,7 +198,10 @@ class PagePortalModule extends RootBiDiModule {
    *     An object with an <var>elements</var> array of InteractiveElement.
    */
   async find(options = {}) {
-    const { sessionId, query, role } = options;
+    const { sessionId, query, role, contextual } = options;
+    if (contextual !== undefined) {
+      assertBoolean(contextual, "contextual");
+    }
 
     assertString(sessionId, "sessionId");
     assertString(query, "query");
@@ -199,10 +210,7 @@ class PagePortalModule extends RootBiDiModule {
     }
 
     const elements = await callPagePortal(() =>
-      lazy.PagePortal.find(
-        sessionId,
-        role === undefined ? { query } : { query, role }
-      )
+      lazy.PagePortal.find(sessionId, { query, role, contextual })
     );
     return { elements };
   }
