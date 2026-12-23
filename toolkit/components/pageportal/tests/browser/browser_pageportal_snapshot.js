@@ -458,3 +458,242 @@ add_task(async function test_snapshot_context_walks_up_once() {
 
   await cleanup();
 });
+
+add_task(async function test_contextual_find_before_snapshot_limit() {
+  const { html } = MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { tab, cleanup } = await html`
+    <main></main>
+    <section>
+      <h2>Shipping address</h2>
+      <button>Edit</button> <button hidden>Edit</button
+      ><input aria-label="Address" value="private" />
+    </section>
+    <button>Edit shipping preferences</button>
+    <script>
+      for (let i = 0; i < 180; i++) {
+        const row = document.createElement("article");
+        row.innerHTML = "<h2>Product " + i + "</h2><button>Edit</button>";
+        document.querySelector("main").append(row);
+      }
+    </script>
+  `;
+  const actor = getSnapshotActor(tab);
+  const search = (query, role) =>
+    actor.snapshot({ find: { query, role }, maxElements: 5 });
+  const before = await actor.snapshot();
+  is(before.elements.length, 150, "Default snapshot is capped");
+  const focus = { query: "edit product 179" };
+  const initial = await actor.snapshot({ focus });
+  is(
+    initial.markdown,
+    before.markdown,
+    "Full baseline remains available for action diffs"
+  );
+  is(initial.focusedElements.length, 1, "Opening focus reaches beyond the cap");
+  is(initial.focusedElements[0].context, "Product 179", "Correct product");
+  ok(initial.passages[0].includes("Product 179"), "Relevant text near the end");
+  ok(
+    initial.passages.length <= 2 &&
+      initial.passages.every(text => text.length <= 880),
+    "Bounded passages"
+  );
+  const expanded = await actor.snapshot({ focus, maxElements: 0 });
+  is(expanded.elements.length, 0, "No unrelated controls on expansion");
+  Assert.deepEqual(
+    expanded.focusedElements,
+    initial.focusedElements,
+    "Same live target"
+  );
+  const miss = await actor.snapshot({ focus: { query: "missingkeyword" } });
+  is(miss.focusedElements.length, 0, "No invented match");
+  is(miss.markdown, before.markdown, "Normal view available on a miss");
+  const result = await search("EDIT shipping", "button");
+  is(result.text, "", "No page text is transferred");
+  is(result.elements.length, 2, "Only visible matching buttons");
+  is(
+    result.elements[0].name,
+    "Edit shipping preferences",
+    "Name matches rank first"
+  );
+  const target = result.elements[1];
+  is(target.context, "Shipping address", "Section identifies the Edit button");
+  ok(
+    !before.elements.some(item => item.ref === target.ref),
+    "Beyond the snapshot"
+  );
+  const reordered = await search("shipping edit");
+  is(
+    reordered.elements.find(item => item.context === "Shipping address").ref,
+    target.ref,
+    "Same control retains its ref"
+  );
+  for (const id of [0, 1, 9, 10, 17, 50, 99, 100, 149, 150, 151, 178]) {
+    const { elements } = await search("edit product " + id);
+    Assert.deepEqual(
+      elements.map(item => item.context),
+      ["Product " + id],
+      "Only the specified product matches"
+    );
+  }
+  is((await search("edit")).elements.length, 5, "Result limit");
+  is(
+    (await search("edit product 179")).elements[0].context,
+    "Product 179",
+    "Last product"
+  );
+  is(
+    (await search("shipping edit", "textbox")).elements.length,
+    0,
+    "Role filter"
+  );
+  is((await search("private")).elements.length, 0, "Values are not searched");
+  ok(
+    !(await search("address", "textbox")).markdown.includes("private"),
+    "No field values"
+  );
+  await cleanup();
+});
+
+add_task(async function test_live_control_index() {
+  const { html } = MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { tab, cleanup } = await html`
+    <section aria-label="Home">
+      <article>
+        <h2>Shipping</h2>
+        <button>Edit</button>
+      </article>
+    </section>
+    <section aria-label="Work"></section>
+    <div id="custom">Confirm</div>
+    <div id="host"></div>
+  `;
+  const actor = getSnapshotActor(tab);
+  const find = async query =>
+    (await actor.snapshot({ find: { query } })).elements;
+  const [original] = await find("edit home shipping");
+  is(
+    original.context,
+    "Home > Shipping",
+    "Ancestor labels identify a nested control"
+  );
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    doc.querySelectorAll("section")[1].append(doc.querySelector("article"));
+    doc.querySelector("h2").textContent = "Billing";
+    doc.querySelector("button").disabled = true;
+    doc.querySelector("#custom").setAttribute("role", "button");
+  });
+  is((await find("edit home")).length, 0, "Old parent is gone");
+  const [moved] = await find("work billing edit");
+  is(moved.ref, original.ref, "Moving the same node retains its reference");
+  ok(moved.disabled, "Disabled state is live");
+  is((await find("confirm")).length, 1, "New role creates a control");
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    const button = doc.querySelector("button");
+    button.replaceWith(button.cloneNode(true));
+    doc.querySelector("#custom").removeAttribute("role");
+    const first = doc.createElement("button");
+    first.textContent = "Edit first";
+    doc.body.prepend(first);
+  });
+  const items = await find("edit");
+  is(items.length, 2, "Removed controls leave the index");
+  is(items[0].name, "Edit", "Exact match outranks a prefix");
+  isnot(items[0].ref, original.ref, "A replacement gets a fresh reference");
+  is((await find("confirm")).length, 0, "Removed role no longer matches");
+  is(
+    (await actor.snapshot()).elements[0].name,
+    "Edit first",
+    "Document order after insertion"
+  );
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    doc.querySelector("article").hidden = true;
+    const root = doc.querySelector("#host").attachShadow({ mode: "closed" });
+    root.innerHTML = "<button>Shadow action</button>";
+  });
+  is((await find("billing edit")).length, 0, "Hidden target is excluded");
+  is(
+    (await find("shadow action")).length,
+    1,
+    "Late closed shadow root is traversed"
+  );
+  await cleanup();
+});
+
+add_task(async function test_control_index_reuse() {
+  const { PagePortalIndex } = ChromeUtils.importESModule(
+    "moz-src:///toolkit/components/pageportal/PagePortalIndex.sys.mjs"
+  );
+  const frame = document.createElementNS(
+    "http://www.w3.org/1999/xhtml",
+    "iframe"
+  );
+  document.documentElement.append(frame);
+  const doc = frame.contentDocument;
+  const index = new PagePortalIndex(doc);
+  try {
+    const section = doc.createElement("section");
+    const target = doc.createElement("button");
+    section.append(target);
+    doc.body.append(section);
+    const first = index.controls();
+    ok(first.has(target), "Control discovered");
+    is(index.controls(), first, "Unchanged reads reuse membership");
+    const path = index.ancestors(target);
+    is(path[0], section, "The nearest section is indexed");
+    target.textContent = "Renamed";
+    is(
+      index.ancestors(target),
+      path,
+      "A label change preserves structural edges"
+    );
+    is(index.controls(), first, "Text edits leave membership intact");
+    const group = doc.createDocumentFragment();
+    for (let i = 0; i < 100; i++) {
+      group.append(doc.createElement("button"));
+    }
+    section.replaceChildren(group);
+    const rebuilt = index.controls();
+    is(rebuilt.size, 100, "A large rerender rebuilds on the next read");
+    ok(!rebuilt.has(target), "No replaced nodes survive");
+    is(index.controls(), rebuilt, "The rebuilt index is reusable");
+  } finally {
+    index.disconnect();
+    frame.remove();
+  }
+});
+
+add_task(async function test_index_scope_and_navigation() {
+  const { html } = MLTestUtils.serveHTMLInTab({ browser: gBrowser });
+  const { tab, cleanup } = await html`
+    <section>
+      <article>
+        <h2>Alpha</h2>
+        <button>Edit</button>
+      </article>
+      <article>
+        <h2>Beta</h2>
+        <button>Edit</button>
+      </article>
+    </section>
+  `;
+  const find = async query =>
+    (await getSnapshotActor(tab).snapshot({ find: { query } })).elements;
+  is(
+    (await find("edit alpha")).length,
+    1,
+    "A sibling heading is not a shared section label"
+  );
+  const loaded = BrowserTestUtils.browserLoaded(
+    tab.linkedBrowser,
+    false,
+    CLICK_URL
+  );
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, CLICK_URL);
+  await loaded;
+  is((await find("edit")).length, 0, "Old controls do not survive navigation");
+  is((await find("press me")).length, 1, "New document has its own index");
+  await cleanup();
+});

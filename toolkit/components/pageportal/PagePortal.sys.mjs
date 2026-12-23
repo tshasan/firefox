@@ -201,7 +201,9 @@ function notifyActivity(sessionId, session, details) {
  * @returns {Snapshot}
  */
 function rememberElements(session, snapshot) {
-  for (const { ref, role, name } of snapshot.elements) {
+  for (const { ref, role, name } of snapshot.focusedElements
+    ? [...snapshot.elements, ...snapshot.focusedElements]
+    : snapshot.elements) {
     session.elements.set(ref, { role, name });
   }
   return snapshot;
@@ -719,15 +721,22 @@ export const PagePortal = {
   },
 
   /**
-   * Finds interactive elements whose name contains the query, ignoring case.
+   * Finds interactive elements by name or, in contextual mode, by name and surrounding labels.
    *
    * @param {SessionId} sessionId
-   * @param {{ query: string, role?: string }} filter
+   * @param {{ query: string, role?: string, contextual?: boolean }} filter
    * @returns {Promise<InteractiveElement[]>}
    */
-  async find(sessionId, { query, role }) {
+  async find(sessionId, { query, role, contextual = false }) {
     if (typeof query !== "string" || !query) {
       throw new PagePortalError("invalid-argument", "A query is required.");
+    }
+    if (contextual) {
+      const snapshot = await PagePortal.snapshot(sessionId, {
+        find: { query, role },
+        maxElements: 5,
+      });
+      return snapshot.elements;
     }
     const { elements } = await PagePortal.snapshot(sessionId);
     const needle = query.toLowerCase();

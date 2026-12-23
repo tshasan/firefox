@@ -13,6 +13,10 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 const lazy = XPCOMUtils.declareLazy({
   extractTextFromDOM:
     "moz-src:///toolkit/components/pageextractor/DOMExtractor.sys.mjs",
+  PagePortalIndex:
+    "moz-src:///toolkit/components/pageportal/PagePortalIndex.sys.mjs",
+  CONTEXT_CONTAINERS:
+    "moz-src:///toolkit/components/pageportal/PagePortalIndex.sys.mjs",
   PagePortalRefs:
     "moz-src:///toolkit/components/pageportal/PagePortalRefs.sys.mjs",
 });
@@ -67,29 +71,6 @@ const INPUT_ROLES = {
   number: "spinbutton",
   search: "searchbox",
 };
-
-/**
- * Ancestors whose label or text tells apart elements that share a name, like
- * the "Add to cart" button of each product.
- */
-const CONTEXT_CONTAINERS = [
-  "li",
-  "tr",
-  "article",
-  "section",
-  "form",
-  "fieldset",
-  "dialog",
-  "[role=listitem]",
-  "[role=row]",
-  "[role=article]",
-  "[role=region]",
-  "[role=form]",
-  "[role=group]",
-  "[role=dialog]",
-  "[aria-label]",
-  "[aria-labelledby]",
-].join(", ");
 
 const HEADINGS = "h1, h2, h3, h4, h5, h6, [role=heading]";
 
@@ -488,6 +469,30 @@ function shortContext(text) {
   return truncate(normalize(text, MAX_CONTEXT_SCAN_LENGTH), MAX_CONTEXT_LENGTH);
 }
 
+/** @param {Element} container */
+function containerLabel(container) {
+  return shortContext(
+    labelledByName(container) ||
+      container.getAttribute("aria-label") ||
+      (container.localName === "fieldset"
+        ? container.querySelector(":scope > legend")?.textContent
+        : null)
+  );
+}
+
+/**
+ * @param {Element} container
+ * @param {Set<Element>} skipped
+ */
+function ancestorLabel(container, skipped) {
+  const label = containerLabel(container);
+  if (label) {
+    return label;
+  }
+  const heading = container.querySelector(`:scope > :is(${HEADINGS})`);
+  return heading ? shortContext(contextText(heading, skipped)) : "";
+}
+
 /**
  * The container's label, else its first heading, else for a table row its
  * first cell with text, else its text.
@@ -499,13 +504,7 @@ function shortContext(text) {
  * @returns {string}
  */
 function containerContext(container, element, skipped) {
-  const label = shortContext(
-    labelledByName(container) ||
-      container.getAttribute("aria-label") ||
-      (container.localName === "fieldset"
-        ? container.querySelector(":scope > legend")?.textContent
-        : null)
-  );
+  const label = containerLabel(container);
   if (label) {
     return label;
   }
@@ -569,8 +568,9 @@ function addContexts(elements, described) {
       /** @type {Map<string, number>} */
       const counts = new Map();
       for (const entry of pending) {
-        entry.container =
-          entry.container?.parentElement?.closest(CONTEXT_CONTAINERS);
+        entry.container = entry.container?.parentElement?.closest(
+          lazy.CONTEXT_CONTAINERS
+        );
         entry.context = entry.container
           ? containerContext(entry.container, entry.element, skipped)
           : "";
@@ -631,9 +631,122 @@ export function elementLine({
 }
 
 /**
+ * @param {Array<{element: Element, role: string}>} found
+ * @param {NonNullable<SnapshotOptions["find"]>} filter
+ * @param {number} limit
+ * @param {import("./PagePortalIndex.sys.mjs").PagePortalIndex} index
+ * @returns {InteractiveElement[]}
+ */
+function rankedElements(found, filter, limit, index) {
+  const query = filter.query.trim().normalize("NFKC").toLowerCase();
+  const terms = [...new Set(query.split(/\s+/u))];
+  if (!query || terms.length > 32) {
+    return [];
+  }
+  const skipped = new Set(found.map(item => item.element));
+  const contexts = new Map();
+  const outerLabels = new Map();
+  const matches = [];
+  for (const { element, role } of found) {
+    if (filter.role && filter.role !== role) {
+      continue;
+    }
+    const name = accessibleName(element).normalize("NFKC").toLowerCase();
+    const labels = [];
+    for (const [depth, container] of index.ancestors(element).entries()) {
+      const cache = depth ? outerLabels : contexts;
+      if (!cache.has(container)) {
+        cache.set(
+          container,
+          depth
+            ? ancestorLabel(container, skipped)
+            : containerContext(container, element, skipped)
+        );
+      }
+      const text = cache.get(container);
+      if (text && !labels.includes(text)) {
+        labels.push(text);
+      }
+    }
+    const context = labels.reverse().join(" > ");
+    const label = context.normalize("NFKC").toLowerCase();
+    const numbers = (name + " " + label).match(/\p{N}+/gu);
+    if (
+      !terms.every(term =>
+        /^\p{N}+$/u.test(term)
+          ? numbers?.includes(term)
+          : name.includes(term) || label.includes(term)
+      )
+    ) {
+      continue;
+    }
+    let score = terms.filter(term => name.includes(term)).length / terms.length;
+    if (name.includes(query)) {
+      score = name === query ? 3 : 2;
+    }
+    matches.push({ element, role, context, score });
+  }
+  matches.sort((a, b) => b.score - a.score);
+  return matches.slice(0, limit).map(({ element, role, context }) => {
+    const result = describe(element, role);
+    delete result.value;
+    if (context) {
+      result.context = context;
+    }
+    return result;
+  });
+}
+
+/**
+ * @param {string} text
+ * @param {string} query
+ * @returns {string[]}
+ */
+function relevantPassages(text, query) {
+  const terms = [
+    ...new Set(query.normalize("NFKC").toLowerCase().trim().split(/\s+/u)),
+  ];
+  if (!terms[0] || terms.length > 32) {
+    return [];
+  }
+  const hits = [];
+  for (let start = 0; start < text.length; start += 480) {
+    const block = text
+      .slice(start, start + 640)
+      .normalize("NFKC")
+      .toLowerCase();
+    const words = new Set(block.match(/[\p{L}\p{N}]+/gu));
+    if (terms.some(term => /^\p{N}+$/u.test(term) && !words.has(term))) {
+      continue;
+    }
+    const count = terms.filter(term => words.has(term)).length;
+    if (count && count >= terms.length / 2) {
+      hits.push({ start, count });
+    }
+  }
+  hits.sort((a, b) => b.count - a.count);
+  const best = hits[0];
+  if (!best) {
+    return [];
+  }
+  const second = hits.find(hit => Math.abs(hit.start - best.start) >= 960);
+  return (second ? [best, second] : [best]).map(({ start }) =>
+    text.slice(Math.max(0, start - 120), start + 760).trim()
+  );
+}
+
+/**
  * Reports a page's text and the elements an agent can act on.
  */
 export class PagePortalSnapshotChild extends JSWindowActorChild {
+  /** @type {import("./PagePortalIndex.sys.mjs").PagePortalIndex | undefined} */
+  #index;
+
+  didDestroy() {
+    this.#index?.disconnect();
+    this.#index = undefined;
+  }
+
   receiveMessage({ name, data }) {
     if (name === "PagePortalSnapshot:Snapshot") {
       return this.#snapshot(data);
@@ -649,19 +762,25 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
     maxTextLength,
     justViewport,
     maxElements = DEFAULT_MAX_ELEMENTS,
+    find,
+    focus,
   }) {
     const { document } = this;
     const root = document.body ?? document.documentElement;
-    const { text } = lazy.extractTextFromDOM(document, root, {
-      justViewport,
-      sourceUrl: document.documentURI,
-      sufficientLength: maxTextLength,
-      useSimpleText: true,
-    });
+    const { text } = find
+      ? { text: "" }
+      : lazy.extractTextFromDOM(document, root, {
+          justViewport,
+          sourceUrl: document.documentURI,
+          sufficientLength: maxTextLength,
+          useSimpleText: true,
+        });
     const truncatedText = truncate(text, maxTextLength);
-    const { elements, omitted } = this.#interactiveElements(
+    const { elements, omitted, focusedElements } = this.#interactiveElements(
       justViewport,
-      maxElements
+      maxElements,
+      focus,
+      find
     );
     const lines = elements.map(elementLine);
     if (omitted) {
@@ -674,6 +793,10 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
       url: document.URL,
       title: document.title,
       text: truncatedText,
+      ...(focus && {
+        focusedElements,
+        passages: relevantPassages(truncatedText, focus.query),
+      }),
       elements,
       markdown,
     };
@@ -685,9 +808,11 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
    *
    * @param {boolean | undefined} justViewport
    * @param {number} maxElements
-   * @returns {{ elements: InteractiveElement[], omitted: number }}
+   * @param {SnapshotOptions["focus"]} [focus]
+   * @param {SnapshotOptions["find"]} [find]
+   * @returns {{ elements: InteractiveElement[], omitted: number, focusedElements?: InteractiveElement[] }}
    */
-  #interactiveElements(justViewport, maxElements) {
+  #interactiveElements(justViewport, maxElements, focus, find) {
     const { document } = this;
     const viewport = document.defaultView.visualViewport;
     const isInViewport = element => {
@@ -702,7 +827,7 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
 
     /** @type {Array<{ element: Element, role: string }>} */
     let found = [];
-    const visit = element => {
+    const collect = element => {
       const role = roleOf(element);
       if (
         role &&
@@ -711,14 +836,38 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
       ) {
         found.push({ element, role });
       }
-      for (const child of renderedChildren(element)) {
-        visit(child);
-      }
     };
-    if (document.documentElement) {
+    if (focus || find) {
+      this.#index ??= new lazy.PagePortalIndex(document);
+    }
+    const candidates = this.#index?.controls();
+    if (candidates) {
+      for (const element of candidates) {
+        collect(element);
+      }
+    } else if (document.documentElement) {
+      const visit = element => {
+        collect(element);
+        for (const child of renderedChildren(element)) {
+          visit(child);
+        }
+      };
       visit(document.documentElement);
     }
 
+    if (find) {
+      return {
+        elements: rankedElements(found, find, maxElements, this.#index),
+        omitted: 0,
+      };
+    }
+
+    const focusedElements = focus
+      ? rankedElements(found, focus, 5, this.#index)
+      : undefined;
+    if (focus && maxElements === 0) {
+      return { elements: [], omitted: found.length, focusedElements };
+    }
     const omitted = Math.max(0, found.length - maxElements);
     if (omitted) {
       const inViewport = justViewport
@@ -738,6 +887,6 @@ export class PagePortalSnapshotChild extends JSWindowActorChild {
       found.map(({ element }) => element),
       elements
     );
-    return { elements, omitted };
+    return { elements, omitted, focusedElements };
   }
 }

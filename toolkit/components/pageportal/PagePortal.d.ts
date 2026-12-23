@@ -62,9 +62,13 @@ export type SnapshotOptions = Partial<{
   justViewport: boolean;
   /** Report at most this many elements, those in the viewport first. Defaults to 150. */
   maxElements: number;
+  focus: { query: string; role?: string };
+  find: { query: string; role?: string };
 }>;
 
 export type Snapshot = {
+  focusedElements?: InteractiveElement[];
+  passages?: string[];
   url: string;
   title: string;
   text: string;
