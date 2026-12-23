@@ -97,6 +97,7 @@ for the server.
 | `browser_read` | Readable text of a session or of a URL |
 | `browser_snapshot` | Page text plus interactive elements as `e12` refs |
 | `browser_find` | Interactive elements matching some text |
+| `browser_plan` | Run up to five ordered steps and return the final observation |
 | `browser_act` | click, fill, select, check, press, scroll |
 | `browser_wait` | Wait for the page to settle |
 | `browser_tabs` | List sessions |
@@ -121,3 +122,35 @@ npm test
 
 The test runs the server over stdio against a fake WebDriver BiDi endpoint. The
 Pageportal command names live in `src/pageportal.js` only.
+
+## Local plans
+
+Use `brief: true` on `browser_open` for a preview. Use `browser_plan` to
+combine related operations. For example, after checking that `e12` loads a
+report and is safe to retry, send the following arguments.
+
+```json
+{
+  "sessionId": "s1",
+  "concise": true,
+  "steps": [
+    {"click": "e12"},
+    {"retry": "Retry", "until": "Total revenue"},
+    {"verify": "Total revenue"},
+    {"extract": "Total revenue"}
+  ]
+}
+```
+
+A failed step stops the plan. Earlier actions are not rolled back. Inspect
+the new document before clicking again after navigation. The executor checks
+a 15-second deadline between commands and allows up to 32 commands.
+
+- `inspect` previews the page. `collect` filters controls in the snapshot by role.
+- `extract` returns nearby text. `verify` refreshes the snapshot and checks for
+  literal text. After a click, verification fails if the text was already
+  present. This does not prove a backend transaction completed.
+- `lines` matches extracted lines. Numeric reductions require one decimal
+  amount per matching line. A line may differ from a table row.
+
+See [Zoo evaluation](zoo/README.md) for the local benchmark.

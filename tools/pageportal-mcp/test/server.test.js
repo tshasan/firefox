@@ -124,6 +124,7 @@ describe("pageportal-mcp against a fake BiDi endpoint", () => {
       "browser_find",
       "browser_navigate",
       "browser_open",
+      "browser_plan",
       "browser_read",
       "browser_screenshot",
       "browser_snapshot",
@@ -159,6 +160,25 @@ describe("pageportal-mcp against a fake BiDi endpoint", () => {
       },
       { method: "moz:pageportal.snapshot", params: { sessionId: "s1" } },
     ]);
+  });
+
+  it("exposes a compact opening and local reduction over MCP", async () => {
+    fake.handlers["moz:pageportal.snapshot"] = () => ({
+      url: "https://example.com/",
+      text: "Item 12\nItem 21",
+      elements: [],
+      markdown: "Item 12\nItem 21",
+    });
+    const opened = await client.callTool({
+      name: "browser_open",
+      arguments: { url: "https://example.com/", brief: true },
+    });
+    assert.match(textOf(opened), /"preview"/);
+    const response = await client.callTool({
+      name: "browser_plan",
+      arguments: { sessionId: "s1", steps: [{ lines: "Item", reduce: "sum" }] },
+    });
+    assert.deepEqual(JSON.parse(textOf(response)), { count: 2, value: 33 });
   });
 
   it("returns only what changed after an act that stays on the page", async () => {

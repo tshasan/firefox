@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { compact, executePlan, steps } from "./plan.js";
 import { z } from "zod";
 import { PortalError } from "./bidi.js";
 
@@ -265,6 +266,12 @@ export function registerTools(server, call) {
     'Open a URL in a Firefox tab and return its session id, page text and e12-style element refs for browser_act. Example: {"url":"https://example.com"}',
     {
       url: z.string().describe("Absolute URL"),
+      brief: z
+        .boolean()
+        .optional()
+        .describe(
+          "Return a partial view of up to 20 controls and 800 characters."
+        ),
       surface: z
         .enum(["tab", "hidden"])
         .optional()
@@ -278,12 +285,18 @@ export function registerTools(server, call) {
           "isolated: no cookies or logins (default). user: the user's cookies and logins; Firefox asks the user first"
         ),
     },
-    async ({ url, surface, identity = "isolated" }) => {
+    async ({ url, surface, identity = "isolated", brief }) => {
       const params = { url, identity };
       if (surface) {
         params.surface = surface;
       }
       const info = await call("open", params);
+      if (brief && surface !== "hidden") {
+        const snapshot = await call("snapshot", { sessionId: info.sessionId });
+        return text(
+          sessionLine(info) + "\n" + JSON.stringify(compact(snapshot))
+        );
+      }
       return text(
         surface === "hidden" ? sessionLine(info) : await withPage(info)
       );
@@ -346,6 +359,31 @@ export function registerTools(server, call) {
     async args =>
       text(remember(args.sessionId, await call("snapshot", args)).markdown),
     READ_ONLY
+  );
+
+  tool(
+    "browser_plan",
+    "Run up to five ordered steps locally. inspect previews the page, collect lists controls by role, extract returns nearby literal text, verify stops on missing evidence or text present before a click. Only the final result is returned. Use retry only for explicitly safe, repeatable clicks. Each retry clicks the named button up to three times. Line reductions cover extracted text only, one decimal value per line.",
+    {
+      sessionId,
+      steps,
+      concise: z
+        .boolean()
+        .optional()
+        .describe(
+          "Return changed lines after a click, or a compact preview after navigation."
+        ),
+    },
+    async args => {
+      lastSnapshots.delete(args.sessionId);
+      const { result } = await executePlan(
+        (verb, params) => call(verb, { sessionId: args.sessionId, ...params }),
+        args.steps,
+        undefined,
+        args.concise
+      );
+      return text(JSON.stringify(result));
+    }
   );
 
   tool(
