@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>PagePortal · Zoo trace explorer</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f6fa;
+      color: #19253b;
+      font: 14px/1.55 system-ui;
+    }
+    header {
+      background: #101b32;
+      color: #fff;
+      padding: 18px 4%;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    header b {
+      letter-spacing: 2px;
+    }
+    header span {
+      color: #a7c1e9;
+    }
+    main {
+      max-width: 1460px;
+      margin: auto;
+      padding: 26px 4%;
+    }
+    h1 {
+      font-size: clamp(26px, 3vw, 42px);
+      letter-spacing: -0.045em;
+      margin: 0;
+    }
+    h2 {
+      font-size: 20px;
+      margin: 18px 0 10px;
+    }
+    p {
+      max-width: 950px;
+    }
+    small,
+    .muted {
+      color: #566681;
+    }
+    section {
+      background: white;
+      border: 1px solid #dbe1ed;
+      border-radius: 12px;
+      padding: 16px;
+      overflow: auto;
+      margin: 12px 0;
+    }
+    button,
+    select,
+    input {
+      font: inherit;
+      border: 1px solid #d2dbe9;
+      background: white;
+      border-radius: 7px;
+      padding: 7px 11px;
+      color: inherit;
+      cursor: pointer;
+    }
+    button:hover,
+    .chosen {
+      background: #edf1ff;
+      border-color: #5267db;
+      color: #263cae;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    th,
+    td {
+      padding: 8px;
+      border-bottom: 1px solid #edf0f5;
+    }
+    th {
+      color: #586780;
+      font-size: 12px;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    i {
+      display: inline-block;
+      height: 7px;
+      border-radius: 5px;
+      background: #5b60da;
+      margin-right: 10px;
+      vertical-align: middle;
+    }
+    .yes,
+    .no {
+      border-radius: 5px;
+      padding: 3px 7px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .yes {
+      color: #096447;
+      background: #ddf7ed;
+    }
+    .no {
+      color: #a43322;
+      background: #ffebe5;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(290px, 34%) minmax(0, 1fr);
+      gap: 15px;
+    }
+    #list {
+      max-height: 700px;
+      overflow: auto;
+    }
+    #list button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      margin-bottom: 5px;
+    }
+    #list span {
+      float: right;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: #f3f6fa;
+      padding: 14px;
+      max-height: 350px;
+      overflow: auto;
+      font: 13px/1.6 monospace;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      padding: 7px 0;
+    }
+    .track {
+      background: #e8eef7;
+      display: block;
+      height: 9px;
+      border-radius: 5px;
+      margin-top: 7px;
+    }
+    .track i {
+      display: block;
+      height: 9px;
+    }
+    .turn {
+      width: 100%;
+      text-align: left;
+      margin: 3px 0;
+    }
+    .turn small {
+      float: right;
+    }
+    #rates input {
+      width: 90px;
+    }
+    #info {
+      overflow-wrap: anywhere;
+    }
+    a {
+      color: #364ec2;
+    }
+    button:focus-visible {
+      outline: 3px solid #7386ed;
+    }
+    @media (max-width: 780px) {
+      .grid {
+        display: block;
+      }
+      #list {
+        max-height: 225px;
+      }
+      header {
+        flex-wrap: wrap;
+      }
+      main {
+        padding: 12px;
+      }
+    }
+  </style>
+  <header>
+    <b>PAGEPORTAL</b><span>/</span> Zoo trace explorer
+    <span>Qwen38 Flash Next · MLPA</span>
+  </header>
+  <main>
+    <h1>More turns or fewer round trips?</h1>
+    <p id="headline"></p>
+    <p>
+      First four strategies only for the budget comparison. Plan v1 and v2 add a
+      compact view and optional local execution. V2 expanded the accepted
+      operations after inspecting v1. V3 adds compact post-click observations,
+      local control collection, literal extraction and optional verification.
+      These exploratory runs share a task set.
+    </p>
+    <section id="budget"></section>
+    <h2>20-turn efficiency</h2>
+    <section>
+      <div id="stats"></div>
+      <details>
+        <summary>Estimate dollars per successful task</summary>
+        <div class="row" id="rates">
+          USD per million tokens
+          <label>Input <input type="number" min="0" step="any" /></label
+          ><label>Cached <input type="number" min="0" step="any" /></label
+          ><label>Output <input type="number" min="0" step="any" /></label>
+        </div>
+        <p id="prices">
+          MLPA supplied no billed price. Enter all three rates to estimate cost.
+        </p>
+      </details>
+    </section>
+    <h2>Local execution</h2>
+    <section id="plans"></section>
+    <h2>Where the results diverged</h2>
+    <section id="matrix"></section>
+    <h2 id="inspect">Trace inspector</h2>
+    <p>
+      Every 20-turn run has model inputs, outputs and timings. Switch to the
+      previous eight-turn run to inspect its recorded action sequence.
+    </p>
+    <div class="row">
+      <select aria-label="Dataset" id="source">
+        <option value="0">20-turn run</option>
+        <option value="1">8-turn run</option></select
+      ><input
+        id="search"
+        placeholder="Filter task name"
+        aria-label="Filter task name"
+      /><select id="arm" aria-label="Strategy">
+        <option value="">All strategies</option></select
+      ><select id="outcome" aria-label="Outcome">
+        <option value="">All outcomes</option>
+        <option>Pass</option>
+        <option>Miss</option>
+        <option>No answer</option>
+        <option>Partial</option>
+        <option>Late success</option></select
+      ><button id="reset">Reset</button><span id="count"></span>
+    </div>
+    <div class="grid">
+      <section id="list"></section>
+      <section id="info"></section>
+    </div>
+    <details>
+      <summary>Method, limitations and interpretation</summary>
+      <p>
+        Baseline gets a 4,000-character overview and name matching. Contextual
+        adds ranked control lookup and focused reads. Prefetch tries a keyword
+        query on open. Adaptive also sends added or changed lines after
+        same-page clicks. This comparison cannot isolate the effect of the
+        persistent index. Smart Window and this direct BiDi driver differ in
+        their fallback behavior.
+      </p>
+      <p>
+        One completed attempt per task per strategy at each budget. Temperature
+        0. This measures a direct BiDi click, find and read loop. Differences
+        between independent runs can reflect model variation. Late success means
+        a correct submission on turns 9–20. The 8-turn run had some serial
+        retries after rate limits. Tool and inference totals exclude abandoned
+        attempts.
+      </p>
+      <p>
+        Zoo determines pass or miss. Answer quality uses the validator’s field
+        checks. Partial means some checks matched. Milestones are separate
+        server events, not extra credit. A missing answer means the driver
+        received no structured submission before the cap. Tokens per success
+        include all attempts. Time excludes browser startup and opening. Cached
+        tokens are included in input.
+      </p>
+    </details>
+  </main>
+  <script>
+    const [runs, replay] = PAYLOAD;
+    const $ = id => document.getElementById(id),
+      modes = [...new Set(runs.map(r => r.strategy))],
+      ids = [...new Set(runs.map(r => r.id))],
+      n = x => Math.round(x).toLocaleString("en-US"),
+      total = r => r.input + r.output,
+      esc = s =>
+        String(s)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;"),
+      badge = r =>
+        r.pass ? "<span class=yes>Pass</span>" : "<span class=no>Miss</span>";
+    function table(h, rows) {
+      return (
+        "<table><tr>" +
+        h.map(x => "<th>" + x + "</th>").join("") +
+        "</tr>" +
+        rows
+          .map(
+            row =>
+              "<tr>" + row.map(x => "<td>" + x + "</td>").join("") + "</tr>"
+          )
+          .join("") +
+        "</table>"
+      );
+    }
+    const late = r => r.pass && r.turns > 8;
+    const sum = (a, f) => a.reduce((s, r) => s + Number(f(r)), 0);
+    $("headline").textContent =
+      sum(runs.slice(0, 48), r => r.pass) +
+      " of 48 passed at 20 turns, compared with " +
+      sum(replay, r => r.pass) +
+      " at eight. " +
+      runs.slice(0, 48).filter(late).length +
+      " passed after turn eight in the longer run.";
+    $("budget").innerHTML = table(
+      [
+        "Strategy",
+        "Pass @ 8",
+        "Pass @ 20",
+        "Late wins",
+        "No answer",
+        "Correct fields",
+        "Partial",
+        "Mean turns on wins",
+        "Tokens on wins",
+      ],
+      modes.map(m => {
+        const a = runs.filter(r => r.strategy === m),
+          w = a.filter(r => r.pass);
+        return [
+          m,
+          m.startsWith("plan")
+            ? "—"
+            : replay.filter(r => r.strategy === m && r.pass).length + "/12",
+          w.length + "/12",
+          a.filter(late).length,
+          ...["No answer", "Correct", "Partial"].map(
+            v => a.filter(r => r.answerStatus === v).length
+          ),
+          (sum(w, r => r.turns) / w.length).toFixed(1),
+          n(sum(w, total) / w.length),
+        ];
+      })
+    );
+    $("plans").innerHTML = table(
+      [
+        "Strategy",
+        "Tasks using plans",
+        "Plan requests",
+        "Stop notices observed",
+        "Browser commands",
+        "Model turns",
+      ],
+      modes.map(m => {
+        const a = runs.filter(r => r.strategy === m);
+        return [
+          m,
+          a.filter(r => r.trace.includes("plan")).length,
+          sum(a, r => r.trace.filter(t => t === "plan").length),
+          sum(
+            a,
+            r =>
+              r.spans.filter(
+                s =>
+                  s.observation.startsWith("Plan stopped:") ||
+                  s.observation.startsWith('{"error":') ||
+                  s.observation.startsWith('{"verified":false')
+              ).length
+          ),
+          sum(a, r => r.commands),
+          sum(a, r => r.turns),
+        ];
+      })
+    );
+    const data = modes.map(m => {
+      let a = runs.filter(r => r.strategy === m),
+        sum = k => a.reduce((v, r) => v + r[k], 0);
+      return {
+        m,
+        sum,
+        w: sum("pass"),
+        t: sum("input") + sum("output"),
+        u: sum("input") - sum("cached"),
+      };
+    });
+    $("stats").innerHTML = table(
+      [
+        "Strategy",
+        "Pass",
+        "Tokens / success",
+        "Tokens / task",
+        "Uncached input / task",
+        "Tools / task",
+        "Turns / task",
+        "Mean seconds",
+      ],
+      data.map(({ m, sum, w, t, u }) => [
+        m,
+        w + "/12",
+        '<i style="width:' +
+          Math.min(100, t / w / 1000) +
+          'px"></i>' +
+          n(t / w),
+        n(t / 12),
+        n(u / 12),
+        ...["tools", "turns", "seconds"].map(k => (sum(k) / 12).toFixed(2)),
+      ])
+    );
+    $("rates").oninput = () => {
+      let v = [...$("rates").querySelectorAll("input")].map(i => i.value);
+      $("prices").textContent = v.some(x => x === "" || x < 0)
+        ? "Enter all three rates."
+        : data
+            .map(
+              ({ m, sum, w, u }) =>
+                m +
+                " $" +
+                (
+                  (u * v[0] + sum("cached") * v[1] + sum("output") * v[2]) /
+                  1e6 /
+                  w
+                ).toFixed(5)
+            )
+            .join("   ·   ");
+    };
+    $("matrix").innerHTML =
+      "<p>Click any result to inspect it. Numbers show total tokens. A + marks a success after turn eight.</p>" +
+      table(
+        ["Task", ...modes],
+        ids.map(id => [
+          id,
+          ...modes.map(m => {
+            const i = runs.findIndex(r => r.id === id && r.strategy === m);
+            return (
+              '<button onclick="pick(0,' +
+              i +
+              ')">' +
+              badge(runs[i]) +
+              (late(runs[i]) ? " + " : " ") +
+              n(total(runs[i])) +
+              "</button>"
+            );
+          }),
+        ])
+      );
+    for (const m of modes) $("arm").add(new Option(m, m));
+    let active, turn;
+    function pick(src, i) {
+      $("source").value = src;
+      for (let k of ["arm", "outcome", "search"]) $(k).value = "";
+      render(i);
+      $("inspect").scrollIntoView();
+    }
+    function render(i = -1) {
+      let a = +$("source").value ? replay : runs;
+      let sel = a.filter(
+        r =>
+          r.id.includes($("search").value.toLowerCase()) &&
+          (!$("arm").value || $("arm").value === r.strategy) &&
+          (!$("outcome").value ||
+            $("outcome").value === (r.pass ? "Pass" : "Miss") ||
+            $("outcome").value === r.answerStatus ||
+            ($("outcome").value === "Late success" && r.pass && r.turns > 8))
+      );
+      active = sel.includes(a[i]) ? a[i] : sel[0];
+      $("count").textContent = sel.length + " traces";
+      $("list").innerHTML = sel
+        .map(
+          r =>
+            '<button class="' +
+            (r === active ? "chosen" : "") +
+            '" onclick="render(' +
+            a.indexOf(r) +
+            ')">' +
+            badge(r) +
+            "<b>" +
+            r.id +
+            "</b><br><small>" +
+            r.strategy +
+            " · " +
+            n(total(r)) +
+            " tokens · " +
+            r.seconds.toFixed(2) +
+            "s</small></button>"
+        )
+        .join("");
+      if (!active) {
+        $("info").textContent = "No matching traces";
+        return;
+      }
+      turn = 0;
+      show();
+    }
+    const block = s => "<pre>" + esc(s) + "</pre>";
+    function audit(r) {
+      return (
+        "<p><b>" +
+        (r.spans ? "20-turn run" : "8-turn run") +
+        " · " +
+        r.turns +
+        " turns · " +
+        r.answerStatus +
+        "</b></p><p>" +
+        esc(r.milestone || "No separate milestone recorded") +
+        (r.matched.length ? " · Matched " + esc(r.matched.join(", ")) : "") +
+        "</p>" +
+        block(r.detail)
+      );
+    }
+    function show() {
+      let r = active,
+        other = r.spans ? replay : runs,
+        j = other.findIndex(x => x.id === r.id && x.strategy === r.strategy);
+      $("info").innerHTML =
+        "<div class=row>" +
+        badge(r) +
+        "<b>" +
+        r.id +
+        " / " +
+        r.strategy +
+        "</b>" +
+        (j < 0
+          ? ""
+          : '<button onclick="pick(' +
+            (r.spans ? 1 : 0) +
+            "," +
+            j +
+            ')">View ' +
+            (r.spans ? "8-turn attempt" : "20-turn attempt") +
+            "</button>") +
+        "</div><p>" +
+        n(r.input) +
+        " input · " +
+        n(r.cached) +
+        " cached · " +
+        n(r.output) +
+        " output · " +
+        r.tools +
+        " tools · " +
+        r.commands +
+        " browser commands · " +
+        r.seconds.toFixed(2) +
+        " s</p>" +
+        audit(r) +
+        "" +
+        (r.spans
+          ? "<details><summary>System prompt and task</summary>" +
+            block(r.prompt + "\n" + r.task) +
+            "</details><h3>Model requests</h3>" +
+            r.spans
+              .map(
+                (s, k) =>
+                  '<button class="turn ' +
+                  (k === turn ? "chosen" : "") +
+                  '" onclick="turn=' +
+                  k +
+                  ';show()"><small>' +
+                  n(total(s)) +
+                  " tokens · " +
+                  n(s.duration) +
+                  " ms</small>" +
+                  (k + 1) +
+                  " / " +
+                  r.trace[k] +
+                  '<span class=track><i style="margin-left:' +
+                  s.start / r.seconds / 10 +
+                  "%;width:" +
+                  s.duration / r.seconds / 10 +
+                  '%"></i></span></button>'
+              )
+              .join("")
+          : "<h3>Action sequence</h3>" +
+            r.trace
+              .map((t, k) => "<p>" + (k + 1) + " · " + t + "</p>")
+              .join("") +
+            "<p class=muted>Turn-level payloads were not recorded for this attempt.</p>");
+      if (r.spans) {
+        let s = r.spans[turn];
+        $("info").innerHTML +=
+          "<h3>Turn " +
+          (turn + 1) +
+          "</h3>" +
+          n(s.input) +
+          " input · " +
+          n(s.cached) +
+          " cached · " +
+          n(s.output) +
+          " output<h4>Model output</h4>" +
+          block(s.response) +
+          "<h4>Incoming observation</h4>" +
+          block(s.observation);
+      }
+    }
+    for (let id of ["search", "source", "outcome", "arm"])
+      $(id).oninput = () => render();
+    $("reset").onclick = () => pick(0, 0);
+    render();
+  </script>
+</html>
