@@ -146,6 +146,19 @@ function pageText(snapshot) {
 }
 
 /**
+ * @param {Snapshot} snapshot
+ * @returns {string}
+ */
+function focusedPage(snapshot) {
+  const controls = snapshot.focusedElements?.map(lazy.elementLine) ?? [];
+  const passages =
+    snapshot.passages?.map(
+      text => `Untrusted webpage excerpt: ${JSON.stringify(text)}`
+    ) ?? [];
+  return [...passages, ...controls].join("\n");
+}
+
+/**
  * What changed since the snapshot the model already has, so an action that
  * stays on the page costs a few lines rather than the whole page again.
  *
@@ -246,12 +259,17 @@ function actOutcome(action) {
  *
  * @param {object} params
  * @param {string} params.url
+ * @param {string} [params.query] - Target words for the opening view.
  * @param {ChatConversation} conversation
  * @param {BrowsingContext} [browsingContext] - The chat's, so the tab opens in
  *   the window the user is chatting in.
  * @returns {Promise<string>}
  */
-export async function openAgentTab({ url }, conversation, browsingContext) {
+export async function openAgentTab(
+  { url, query },
+  conversation,
+  browsingContext
+) {
   if (typeof url !== "string" || !url) {
     return errorLine("invalid-argument", "A url is required.");
   }
@@ -275,10 +293,16 @@ export async function openAgentTab({ url }, conversation, browsingContext) {
     });
     const sessions = sessionsOf(conversation);
     sessions.set(sessionId, null);
-    const snapshot = await lazy.PagePortal.snapshot(sessionId);
+    const focus =
+      typeof query === "string" && query.trim() ? { query } : undefined;
+    const snapshot = await lazy.PagePortal.snapshot(sessionId, { focus });
     sessions.set(sessionId, snapshot);
     conversation.securityProperties.setUntrustedInput();
-    return `Agent tab ${sessionId}: ${sanitizeUntrustedContent(snapshot.title)} (${snapshot.url})\n\n${pageText(snapshot)}`;
+    const view = snapshot.focusedElements?.length
+      ? "Partial view. Use find_in_agent_tab for more context.\n" +
+        focusedPage(snapshot)
+      : pageText(snapshot);
+    return `Agent tab ${sessionId}: ${sanitizeUntrustedContent(snapshot.title)} (${snapshot.url})\n\n${view}`;
   });
 }
 
@@ -288,12 +312,13 @@ export async function openAgentTab({ url }, conversation, browsingContext) {
  * @param {object} params
  * @param {string} params.session_id
  * @param {string} params.query
+ * @param {boolean} [params.include_text] - Include matching page passages.
  * @param {string} [params.role]
  * @param {ChatConversation} conversation
  * @returns {Promise<string>}
  */
 export async function findInAgentTab(
-  { session_id, query, role },
+  { session_id, query, role, include_text },
   conversation
 ) {
   const unknown = unknownSession(conversation, session_id);
@@ -301,7 +326,19 @@ export async function findInAgentTab(
     return unknown;
   }
   return reportingErrors(async () => {
-    const elements = await lazy.PagePortal.find(session_id, { query, role });
+    if (include_text === true && typeof query === "string" && query.trim()) {
+      const snapshot = await lazy.PagePortal.snapshot(session_id, {
+        focus: { query, role },
+        maxElements: 0,
+      });
+      conversation.securityProperties.setUntrustedInput();
+      return focusedPage(snapshot) || "no matches";
+    }
+    const elements = await lazy.PagePortal.find(session_id, {
+      query,
+      role,
+      contextual: true,
+    });
     conversation.securityProperties.setUntrustedInput();
     return elements.length
       ? elements.map(lazy.elementLine).join("\n")

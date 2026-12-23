@@ -674,10 +674,16 @@ export const toolsConfig = [
         "cookies, so use them only for tasks that don't need the user's " +
         "logins. Returns the tab's session_id and the page: its text, then " +
         'one line per interactive element as [e12] role "name". Use the refs ' +
-        "from the latest result for this tab.",
+        "from the latest result for this tab. Supply query when the target is known. " +
+        "A focused view is partial. Verify the target and use find_in_agent_tab if ambiguous.",
       parameters: {
         type: "object",
         properties: {
+          query: {
+            type: "string",
+            description:
+              "Short control and section keywords such as 'Edit shipping'. Omit for an overview.",
+          },
           url: {
             type: "string",
             description:
@@ -694,10 +700,9 @@ export const toolsConfig = [
     function: {
       name: FIND_IN_AGENT_TAB,
       description:
-        "Find interactive elements in an agent tab whose name contains the " +
-        "query, ignoring case. Use it when the element you need was not " +
-        "listed in the page. Returns element lines with refs for " +
-        "act_in_agent_tab.",
+        "Search the whole agent tab for up to five controls by name and surrounding context. " +
+        "Use words from the control and its section or row, e.g. 'Edit shipping'. " +
+        "All words must match. Verify the target before using its ref in act_in_agent_tab.",
       parameters: {
         type: "object",
         properties: {
@@ -705,9 +710,14 @@ export const toolsConfig = [
             type: "string",
             description: "The session_id open_agent_tab returned.",
           },
+          include_text: {
+            type: "boolean",
+            description:
+              "Include up to two relevant page excerpts when control labels alone are insufficient. Excerpts may match only some words.",
+          },
           query: {
             type: "string",
-            description: "Text to look for in element names.",
+            description: "Words from the control name or surrounding label.",
           },
           role: {
             type: "string",
